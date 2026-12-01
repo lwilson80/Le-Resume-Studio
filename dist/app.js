@@ -7,7 +7,7 @@ import {createDownloadPayload,createExportBlob,configureSaveLink,configureShareB
 import {initializeDialogs,openDialog,closeDialog,notify,fieldError,clearFieldError,showFieldError,focusElement} from './accessibility.js';
 import {cloneData,trackViewport} from './browser.js';
 import {ATS_PLATFORMS,ATS_TEMPLATE_RULES,getATSProfile,reviewATS,reviewATSFile} from './ats.js';
-import {extractResumeText,parseResumeText} from './imports.js';
+import {extractResumeText,parseResumeText,recoverImportedEmployment} from './imports.js';
 
 const $ = id => document.getElementById(id);
 const escape = str => String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,7 +31,8 @@ if (!Array.isArray(history)) history = [];
 history = history.filter(v => v && validMaster(v.resume) && validMaster(v.master) && Array.isArray(v.keywords)).slice(0, 10);
 // Recover only this browser's own saved source; never bundle a personal default.
 const explicitlyBlank=readStored(MASTER_CLEARED_KEY,false)===true||(storedMaster?.source==='Blank master resume'&&storedMaster.name===''&&Array.isArray(storedMaster.roles)&&storedMaster.roles.length===0);
-let master=validMaster(storedMaster)?storedMaster:explicitlyBlank?createBlankMaster():clone(history.find(v=>validMaster(v.master))?.master||createBlankMaster());
+const loadedMaster=validMaster(storedMaster)?storedMaster:explicitlyBlank?createBlankMaster():clone(history.find(v=>validMaster(v.master))?.master||createBlankMaster());
+let master=recoverImportedEmployment(loadedMaster);
 let masterImportEpoch=0,masterImportController,masterDeletionFailed=false;
 function masterReady() {return validMaster(master)&&!!(master.importedText?.trim()||master.name.trim()||master.summary.trim()||master.roles.length||master.competencies.length);}
 let historyDeletionFailed = false;
@@ -63,8 +64,8 @@ function showError(id, error) {showFieldError(document,id,error);}
 function clearError(id) {clearFieldError(document,id);}
 initializeDialogs(document);
 trackViewport();
-// Preserve a recovered browser-owned source independently of saved applications.
-if(!validMaster(storedMaster)&&!explicitlyBlank&&masterReady())storeValue(MASTER_KEY,master);
+// Save recovered source facts independently of previously generated applications.
+if(!explicitlyBlank&&masterReady()&&master!==storedMaster)storeValue(MASTER_KEY,master);
 $('ats-platform').innerHTML=ATS_PLATFORMS.map(p=>`<option value="${escape(p.id)}">${escape(p.name)}</option>`).join('');
 function dateLabel(value) {return new Date(value).toLocaleString(undefined, {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
 function saveVersion(result) {
@@ -482,12 +483,19 @@ $('privacy-form').addEventListener('submit',async event=>{
   if(!exists&&password!==$('privacy-confirm').value){showError('privacy-error',fieldError('The passphrases do not match.','privacy-confirm'));return;}
   $('privacy-submit').disabled=true;$('privacy-form').setAttribute('aria-busy','true');
   try{
-    if(exists){const data=await privateVault.unlock(password);master=validMaster(data.master)?data.master:createBlankMaster();history=data.history.filter(v=>v&&validMaster(v.resume)&&validMaster(v.master)&&Array.isArray(v.keywords)).slice(0,10);}
-    else await privateVault.create(password,{master,history});
+    let restored=false;
+    if(exists){
+      const data=await privateVault.unlock(password);
+      master=validMaster(data.master)?recoverImportedEmployment(data.master):createBlankMaster();
+      restored=validMaster(data.master)&&master!==data.master;
+      history=data.history.filter(v=>v&&validMaster(v.resume)&&validMaster(v.master)&&Array.isArray(v.keywords)).slice(0,10);
+    }else await privateVault.create(password,{master,history});
     // Also retry cleanup after an interrupted protection setup.
     for(const key of [MASTER_KEY,HISTORY_KEY,'lw-resume-studio-draft-v1'])localStorage.removeItem(key);
     if([MASTER_KEY,HISTORY_KEY].some(key=>localStorage.getItem(key)!==null))throw new Error('Legacy data could not be deleted. Clear this app’s browser data before using password protection on a shared device.');
-    privateUnlocked=true;closeDialog(document,'privacy-dialog');resetWorkspace();refreshView();toast('Private workspace unlocked. Your saved data is available in this tab.');
+    privateUnlocked=true;
+    if(restored)await storeValue(MASTER_KEY,master);
+    closeDialog(document,'privacy-dialog');resetWorkspace();refreshView();toast('Private workspace unlocked. Your saved data is available in this tab.');
   }catch(error){privateVault.lock();privateUnlocked=false;showError('privacy-error',fieldError(error.message,'privacy-password'));}
   finally{$('privacy-password').value='';$('privacy-confirm').value='';$('privacy-submit').disabled=false;$('privacy-form').setAttribute('aria-busy','false');}
 });

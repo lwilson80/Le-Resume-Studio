@@ -20,7 +20,7 @@ Clear saved versions deletes each saved application as a whole, including its re
 
 Source modules are in `dist/`. Vendored `docx` and `pdf-lib` browser builds include their upstream licenses in `dist/vendor/`.
 
-Validation uses `npm test` (143 passing checks). The checks include all nine export choices, transfers between app and browser contexts, save completion and cancellation, and download-manager fallback. ATS export validation uses the primary artifact runtime with `tests/ats-export-check.mjs` and the same vendored browser libraries as the app. `ATS_COMPATIBILITY.md` records rendered-document/text-extraction checks and verification limits.
+Validation uses `npm test` (146 passing checks). The checks include all nine export choices, transfers between app and browser contexts, save completion and cancellation, and download-manager fallback. ATS export validation uses the primary artifact runtime with `tests/ats-export-check.mjs` and the same vendored browser libraries as the app. `ATS_COMPATIBILITY.md` records rendered-document/text-extraction checks and verification limits.
 
 Accessibility targets WCAG 2.2 AA. The app includes keyboard tabs, named dialogs with focus return, persistent screen-reader status messages, associated field errors, larger targets, revised contrast, relative text sizes, reflow rules, reduced motion and forced-color support. `ACCESSIBILITY.md` records the implemented improvements, automated checks and the browser/assistive-technology verification still needed before a conformance claim.
 
@@ -35,7 +35,7 @@ All 46 requested ATS names are selectable. An ATS review checks resume content a
 
 ## Documentation
 
-These guides describe published version 23, reviewed December 1, 2026.
+These guides describe published version 24, reviewed December 1, 2026.
 
 | Guide | PDF | Editable Word |
 | --- | --- | --- |
@@ -105,3 +105,9 @@ Choose Resume, Cover letter, or Both documents, then choose Word, PDF, or plain 
 The preview shows overall resume readiness alongside the keyword scores. The overall score allocates up to six points for detected phrases supported by the master and present in the output. Five content checks share the other four points. Full coverage and all five checks are required for 10/10. No overall score appears when the posting yields no keywords. The Writing review links to the Missouri State Career Center action verb guide.
 
 All 143 automated checks passed. Chromium preview checks covered tailoring a fictional application, keyboard tab selection and focus return, and ZIP preparation in a desktop tab and a 320 CSS-pixel frame. Native Safari, mobile operating systems, and assistive technologies remain to be tested. The automated GitHub sync checks for published updates on the linked hourly schedule.
+
+## Right-aligned employment dates and grouped roles in version 24
+
+The import recognizes job titles with employment dates at the end of the same extracted line. One company heading can cover several dated positions. Each position keeps its title, company, dates, and source order. Wrapped accomplishment lines stay with their bullet. This fixes a PDF layout in which later jobs appeared as text under the first role.
+
+A previously uploaded master can recover missing jobs from its saved source text on reload or when its password-protected workspace is unlocked. The recovery requires additional complete roles and checks that previously complete roles are still present. Generate a new application to use the corrected master. Both tailoring lengths and all three resume export formats retain the imported roles. All 146 automated tests passed, including a fictional two-page PDF with seven roles and stored-master recovery tests.

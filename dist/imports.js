@@ -1,5 +1,6 @@
 import {STANDARD_FORMAT,wordFormatting,pdfFormatting} from './formatting.js';
 import {createBlankMaster} from './resume.js';
+import {actionVerb} from './writing.js';
 
 export const IMPORT_LIMITS = {bytes:10*1024*1024,pages:30,characters:200000};
 let zipLibrary;
@@ -102,50 +103,7 @@ export function parseResumeText(text){
   for(const line of sections.skills){const split=clean(line).split(':');resume.skills.push({group:split.length>1?split.shift().trim():'Skills',items:split.join(':').split(/\s*[|;,•]\s*/).map(s=>s.trim()).filter(Boolean)});}
   if(resume.skills.length>20)resume.skills=[{group:'Skills',items:resume.skills.flatMap(s=>s.items)}];
   if(!resume.competencies.length)resume.competencies=[...new Set(resume.skills.flatMap(s=>s.items))];
-  let role=null,jobPending=[];
-  const entries=sections.roles;
-  const employmentDate=/^(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+|\d{1,2}[/.-])?(?:19|20)\d{2}(?:\s*(?:to|[-–—])\s*(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+|\d{1,2}[/.-])?(?:(?:19|20)\d{2}|present|current|now))?$/i;
-  const isBullet=line=>/^[•●▪◦*-]\s*/.test(line);
-  const titlePattern=/\b(?:analyst|manager|director|officer|specialist|engineer|developer|coordinator|administrator|assistant|associate|consultant|supervisor|lead|leader|head|president|intern|designer|technician|accountant|representative|advisor|adviser|clerk|nurse|teacher|professor|scientist|recruiter|architect|executive|operator|cashier|agent|counsel|paralegal|attorney|founder)\b/i;
-  const headingLabel=line=>line&&!isBullet(line)&&line.length<=120&&(!/[.!?]$/.test(line)||/\b(?:inc|corp|co|ltd)\.$/i.test(line))&&! /^(?:Achieved|Accomplished|Analyzed|Managed|Led|Built|Oversaw|Supported|Support|Documented|Wrote|Created|Developed|Set goals|Maintained|Delivered|Provided|Coordinated|Reduced|Increased|Improved)\b/i.test(line);
-  function splitHeaderLine(line){
-    if(employmentDate.test(line))return [line];
-    const delimited=line.split(/\s*[|·\t]\s*/).filter(Boolean);
-    if(delimited.length>1)return delimited;
-    let parts=line.split(/\s{2,}|\s+at\s+|\s+[–—]\s+/i).filter(Boolean);
-    if(parts.length===1){const comma=line.split(/,\s+/);if(comma.length===2&&titlePattern.test(comma[0]))parts=comma;}
-    return parts;
-  }
-  function headerAt(index){
-    for(let consumed=1;consumed<=3;consumed++){
-      const lines=entries.slice(index,index+consumed);if(lines.length!==consumed||lines.some(isBullet))continue;
-      const parts=lines.flatMap(splitHeaderLine);if(parts.length!==3)continue;
-      const d=parts.findIndex(part=>employmentDate.test(part));if(d<0)continue;
-      const labels=parts.map((text,i)=>({text,i})).filter(p=>p.i!==d);
-      if(!labels.every(p=>headingLabel(p.text)))continue;
-      // Combined headings need a recognizable role, rather than an accomplishment.
-      if(consumed<3&&!labels.some(p=>titlePattern.test(p.text)))continue;
-      const title=labels.find(p=>titlePattern.test(p.text)&&! /\b(?:company|corporation|corp|inc|llc|university|bank|group|partners)\b/i.test(p.text))||labels[0];
-      const employer=labels.find(p=>p!==title),order=parts.map((_,i)=>i===d?'dates':i===title.i?'title':'employer');
-      return {consumed,role:{title:title.text,employer:employer.text,dates:parts[d],bullets:[],headerOrder:order}};
-    }
-    return null;
-  }
-  for(let i=0;i<entries.length;){
-    const heading=headerAt(i);
-    if(heading){role=heading.role;resume.roles.push(role);jobPending=[];i+=heading.consumed;continue;}
-    const line=entries[i++];
-    if(!role){
-      if(isBullet(line)){
-        const title=jobPending.find(p=>titlePattern.test(p))||jobPending[0]||'',employer=jobPending.find(p=>p!==title)||'';
-        role={title,employer,dates:'',bullets:[],headerOrder:['title','employer','dates']};resume.roles.push(role);jobPending=[];
-      }else{jobPending.push(line);continue;}
-    }
-    // Until a complete next heading is found, text belongs to the current role.
-    // This includes short final bullets, unusual verbs, and accomplishments mentioning years.
-    role.bullets.push(clean(line));
-  }
-  if(!resume.roles.length&&jobPending.length)resume.roles.push({employer:'',title:'',dates:'',bullets:jobPending.map(clean)});
+  resume.roles=parseEmploymentHistory(sections.roles);
   // Preserve unlabeled source text without demanding named resume sections.
   if(!resume.summary)resume.summary=intro.filter(line=>line!==resume.name&&!line.includes(resume.email||'\u0000')&&!line.includes(resume.phone||'\u0000')&&!/linkedin\.com/i.test(line)).map(clean).join(' ');
   if(!resume.summary&&!resume.roles.length&&!resume.competencies.length&&!resume.skills.length&&!sections.education.length)resume.summary=text.trim();
@@ -162,6 +120,117 @@ export function parseResumeText(text){
   if(pending.length)resume.education.push({school:pending.find(p=>!qualification.test(p))||'',qualification:pending.find(p=>qualification.test(p))||'',dates:''});
   resume.source='Uploaded master resume';resume.importedText=text;
   return resume;
+}
+
+const datePrefix=String.raw`(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+|\d{1,2}[/.-])?`;
+const datedYear=datePrefix+'(?:19|20)\\d{2}';
+const dateText=datedYear+'(?:\\s*(?:to|[-–—])\\s*(?:'+datedYear+'|present|current|now))?';
+const employmentDate=new RegExp('^'+dateText+'$','i');
+const dateAtEnd=new RegExp('^(.+?)\\s+('+dateText+')$','i');
+const isBullet=line=>/^[•●▪◦*-]\s*/.test(line);
+const titlePattern=/\b(?:analyst|manager|director|officer|specialist|engineer|developer|coordinator|administrator|assistant|associate|consultant|supervisor|lead|leader|head|president|intern|designer|technician|accountant|representative|advisor|adviser|clerk|nurse|teacher|professor|scientist|recruiter|architect|executive|operator|cashier|agent|counsel|paralegal|attorney|founder|closer|quality assurance)\b/i;
+const companyPattern=/\b(?:company|corporation|corp|inc|llc|university|bank|ltd|limited)\.?$/i;
+const headingLabel=line=>line&&!isBullet(line)&&!employmentDate.test(line)&&line.length<=120&&
+  (!/[.!?]$/.test(line)||/\b(?:inc|corp|co|ltd)\.$/i.test(line))&&
+  !/^(?:Achieved|Accomplished|Analyzed|Managed|Led|Built|Oversaw|Supported|Support|Documented|Wrote|Created|Developed|Set goals|Maintained|Delivered|Provided|Coordinated|Reduced|Increased|Improved)\b/i.test(line);
+const titleCased=line=>line.split(/\s+/).every(word=>/\p{Lu}/u.test(word)||/^(?:and|of|the|for|in|on|&|\d+)$/i.test(word));
+
+function attachedDate(text){
+  const match=text.match(dateAtEnd);
+  if(!match||/\b(?:in|on|since|during|from)$/i.test(match[1]))return null;
+  return [match[1].replace(/(?:\s+[-–—]|,)\s*$/,'').trim(),match[2]];
+}
+
+function splitHeaderLine(line){
+  return line.split(/\s*[|·\t]\s*/).flatMap(part=>{
+    if(employmentDate.test(part))return [part];
+    const dated=attachedDate(part),label=dated?dated[0]:part;
+    const fields=label.split(/\s{2,}|\s+at\s+|\s+[–—]\s+/i).map(field=>field.trim()).filter(Boolean);
+    return dated?[...fields,dated[1]]:fields;
+  });
+}
+
+function employmentHeading(entries,index,previous){
+  let inherited,commaHeading;
+  for(let consumed=1;consumed<=3;consumed++){
+    const lines=entries.slice(index,index+consumed);
+    if(lines.length!==consumed||lines.some(isBullet))break;
+    const parts=lines.flatMap(splitHeaderLine);
+    const dateIndex=parts.findIndex(part=>employmentDate.test(part));
+    if(dateIndex<0)continue;
+    const dates=parts[dateIndex];
+    const labels=parts.map((text,i)=>({text,i})).filter(label=>label.i!==dateIndex);
+    if(!labels.every(label=>headingLabel(label.text)))continue;
+
+    if(parts.length===3){
+      const recognized=labels.find(label=>titlePattern.test(label.text)&&!companyPattern.test(label.text));
+      const datedLabel=lines.map(attachedDate).find(pair=>pair&&pair[1]===dates)?.[0];
+      const attached=labels.find(label=>label.text===datedLabel);
+      const title=recognized||attached||labels[0];
+      const employer=labels.find(label=>label.i!==title.i);
+      // A continuation above a same-company title is not a new employer.
+      if((consumed<3&&!recognized&&!labels.every(label=>titleCased(label.text)))||
+        (attached===title&&consumed===2&&!titleCased(employer.text)))continue;
+      const headerOrder=parts.map((_,i)=>i===dateIndex?'dates':i===title.i?'title':'employer');
+      return {consumed,role:{title:title.text,employer:employer.text,dates,bullets:[],headerOrder}};
+    }
+
+    if(parts.length===2){
+      const title=labels[0].text;
+      const pair=title.split(/,\s+/);
+      if(!commaHeading&&pair.length===2&&titlePattern.test(pair[0])&&(!previous?.employer||companyPattern.test(pair[1]))){
+        commaHeading={consumed,role:{title:pair[0],employer:pair[1],dates,bullets:[],headerOrder:['title','employer','dates']}};
+      }
+      if(!inherited&&previous?.employer&&titlePattern.test(title)&&!companyPattern.test(title)){
+        inherited={consumed,role:{title,employer:previous.employer,dates,bullets:[],headerOrder:['employer','title','dates']}};
+      }
+    }
+  }
+  return commaHeading||inherited;
+}
+
+function parseEmploymentHistory(entries){
+  const roles=[],pending=[];
+  let role,markedBullet=false;
+  for(let i=0;i<entries.length;){
+    const heading=employmentHeading(entries,i,role);
+    if(heading){
+      role=heading.role;roles.push(role);pending.length=0;markedBullet=false;
+      i+=heading.consumed;continue;
+    }
+    const line=entries[i++],marked=isBullet(line);
+    if(!role){
+      if(!marked){pending.push(line);continue;}
+      const title=pending.find(item=>titlePattern.test(item))||pending[0]||'';
+      const employer=pending.find(item=>item!==title)||'';
+      role={title,employer,dates:'',bullets:[],headerOrder:['title','employer','dates']};
+      roles.push(role);pending.length=0;
+    }
+
+    const last=role.bullets.length-1,prior=role.bullets[last];
+    if(!marked&&markedBullet&&prior&&!/[.!?]["')]?$/.test(prior)&&
+      (prior.endsWith('-')||/^\p{Ll}/u.test(line)||!actionVerb(line))){
+      role.bullets[last]+= (prior.endsWith('-')?'':' ')+line;
+      continue;
+    }
+    role.bullets.push(clean(line));
+    markedBullet=marked;
+  }
+  if(!roles.length&&pending.length)roles.push({employer:'',title:'',dates:'',bullets:pending.map(clean)});
+  return roles;
+}
+
+// Refresh older imports only when the same stored source supplies additional complete jobs.
+export function recoverImportedEmployment(master){
+  if(master.source!=='Uploaded master resume'||typeof master.importedText!=='string'||
+    !master.importedText||master.importedText.length>IMPORT_LIMITS.characters)return master;
+  const roles=parseResumeText(master.importedText).roles;
+  const complete=role=>Boolean(role.title&&role.employer&&role.dates);
+  const known=master.roles.filter(complete);
+  if(roles.length<=master.roles.length||roles.filter(complete).length<=known.length)return master;
+  const sameRole=(a,b)=>a.title===b.title&&a.employer===b.employer&&a.dates===b.dates;
+  if(!known.every(role=>roles.some(candidate=>sameRole(role,candidate))))return master;
+  return {...master,roles};
 }
 
 // Decode RTF text only; ignore embedded objects, pictures, metadata and field instructions.

@@ -43,3 +43,25 @@ test('Deleting protected saved applications and master removes their contents fr
   await ui.get('open-master').dispatch('click');await ui.get('restore-master').dispatch('click');snapshot=await v.unlock(pass);assert.deepEqual(snapshot.master,createBlankMaster());assert.equal(ui.get('master-review').innerHTML,'');assert.equal(ui.get('master-import-text').value,'');assert.equal(ui.get('master-source-name').textContent,'');
   assert.equal(s.getItem('lw-resume-studio-master-v1'),null);assert.equal(s.getItem('lw-resume-studio-history-v1'),null);
 });
+
+test('An encrypted imported master recovers additional jobs when unlocked and keeps the saved draft',async()=>{
+  const s=storage(),vault=new PrivateVault(s);
+  const importedText=[
+    'Avery Taylor','EXPERIENCE','Example Company','Senior Analyst 2022 to Present',
+    '• Reviewed reports.','Analyst 2019 to 2022','• Checked invoices.',
+  ].join('\n');
+  const earlier={...master,source:'Uploaded master resume',importedText,
+    roles:[{title:'Senior Analyst 2022 to Present',employer:'Example Company',dates:'',bullets:[]}]};
+  const history=[{id:'example',master:earlier,resume:earlier,keywords:[]}];
+  await vault.create(pass,{master:earlier,history});vault.lock();
+  const ui=await setup({},false,{fresh:true,storage:s});
+  await ui.get('open-privacy').dispatch('click');
+  ui.get('privacy-password').value=pass;
+  await ui.get('privacy-form').dispatch('submit');
+  const snapshot=await vault.unlock(pass);
+  assert.deepEqual(snapshot.master.roles.map(r=>[r.title,r.employer,r.dates]),[
+    ['Senior Analyst','Example Company','2022 to Present'],['Analyst','Example Company','2019 to 2022'],
+  ]);
+  assert.deepEqual(snapshot.history,history);
+  assert.equal(s.getItem('lw-resume-studio-master-v1'),null);
+});

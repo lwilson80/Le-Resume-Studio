@@ -199,3 +199,89 @@ test('Every uploaded job survives both tailoring lengths and Word PDF and text e
     const broken=structuredClone(result.resume);broken.roles.pop();assert.equal(auditEmploymentHistory(broken,source).complete,false);
   }
 });
+
+const employmentPages=[
+  [
+    ['Meridian Example Group'],
+    ['Senior Systems Analyst, Enterprise Services','2021 to 2025'],
+    ['• Produced weekly reports for operations teams to'],
+    ['identify recurring support issues.'],
+    ['Billing Analyst, Client Services','2018 to 2021'],
+    ['• Maintained invoices and documented findings and'],
+    ['coordinated corrections.'],
+    ['Harborview Credit'],
+    ['Loan Operations Analyst','2016 to 2018'],
+    ['• Reconciled loan reports.'],
+    ['Summit Example Finance'],
+    ['Servicing Specialist','2014 to 2016'],
+    ['• Reviewed service requests.'],
+  ],
+  [
+    ['Harborview Credit'],
+    ['Mortgage Loan Closer','2014'],
+    ['• Validated closing records.'],
+    ['Harborview Credit'],
+    ['Foreclosure Review Analyst','2012 to 2014'],
+    ['• Reviewed cases involving cross-'],
+    ['department approvals.'],
+    ['Harborview Credit'],
+    ['Quality Assurance','2010 to 2012'],
+    ['• Checked that documentation was complete.'],
+  ],
+];
+const expectedJobs=[
+  ['Senior Systems Analyst, Enterprise Services','Meridian Example Group','2021 to 2025'],
+  ['Billing Analyst, Client Services','Meridian Example Group','2018 to 2021'],
+  ['Loan Operations Analyst','Harborview Credit','2016 to 2018'],
+  ['Servicing Specialist','Summit Example Finance','2014 to 2016'],
+  ['Mortgage Loan Closer','Harborview Credit','2014'],
+  ['Foreclosure Review Analyst','Harborview Credit','2012 to 2014'],
+  ['Quality Assurance','Harborview Credit','2010 to 2012'],
+];
+const applicantRows=[['Avery Taylor'],['avery@example.com'],['PROFESSIONAL EXPERIENCE']];
+const jobFacts=roles=>roles.map(({title,employer,dates})=>[title,employer,dates]);
+const groupedText=[...applicantRows,...employmentPages.flat()].map(row=>row.join(' ')).join('\n');
+
+test('PDF extraction retains separate jobs when dates align to the right and a company heading covers multiple roles',async()=>{
+  const {PDFDocument,StandardFonts}=globalThis.PDFLib;
+  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);
+  for(const rows of [[...applicantRows,...employmentPages[0]],employmentPages[1]]){
+    const page=pdf.addPage([612,792]);
+    for(const [line,[label,dates]] of rows.entries()){
+      const y=742-line*18;
+      page.drawText(label,{x:52,y,font,size:10});
+      if(dates)page.drawText(dates,{x:495,y,font,size:10});
+    }
+  }
+  const vendor=await import('../dist/vendor/pdfjs/pdf.mjs');
+  const text=await extractResumeText(file(await pdf.save(),'fictional-right-aligned-dates.pdf'),{loadPDF:async()=>vendor});
+  const master=parseResumeText(text);
+  assert.deepEqual(jobFacts(master.roles),expectedJobs);
+  assert.deepEqual(master.roles[0].bullets,['Produced weekly reports for operations teams to identify recurring support issues.']);
+  assert.deepEqual(master.roles[1].bullets,['Maintained invoices and documented findings and coordinated corrections.']);
+  assert.deepEqual(master.roles[5].bullets,['Reviewed cases involving cross-department approvals.']);
+  const posting='The systems analyst supports loan operations, quality assurance, reporting, and technical documentation. Review business requirements and support process improvements.';
+  for(const length of ['balanced','detailed']){
+    const tailored=tailorResume(master,posting,{length});
+    assert.deepEqual(jobFacts(tailored.resume.roles),expectedJobs);
+    assert.deepEqual(tailored.employmentAudit,{expected:7,retained:7,complete:true});
+  }
+});
+
+test('Opening a browser with an older imported master restores all jobs without changing saved drafts',async()=>{
+  const oldRole={title:'Senior Systems Analyst, Enterprise Services 2021 to 2025',employer:'Meridian Example Group',dates:'',bullets:['Old imported text.']};
+  const old={...own,source:'Uploaded master resume',importedText:groupedText,
+    importedFileName:'fictional-resume.pdf',uploadedFileNames:['fictional-resume.pdf'],roles:[oldRole]};
+  const historyKey='lw-resume-studio-history-v1';
+  const history=JSON.stringify([{id:'example',master:old,resume:old,keywords:[]}]);
+  const ui=await setup({[key]:JSON.stringify(old),[historyKey]:history},false,{fresh:true});
+  await ui.get('open-master').dispatch('click');
+  assert.equal(ui.get('master-review').querySelectorAll('.master-role').length,7);
+  const master=JSON.parse(ui.values.get(key));
+  assert.deepEqual(jobFacts(master.roles),expectedJobs);
+  assert.deepEqual(master.uploadedFileNames,old.uploadedFileNames);
+  assert.equal(ui.values.get(historyKey),history);
+  ui.get('job-description').value='The systems analyst supports reporting and loan operations. Review requirements and document business processes for stakeholders.';
+  await ui.get('tailor-form').dispatch('submit');
+  assert.match(ui.get('preview-notice').textContent,/7 of 7 source jobs retained/);
+});

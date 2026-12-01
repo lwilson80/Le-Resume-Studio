@@ -73,3 +73,26 @@ test('ATS preferences survive saved versions and download transfers, then reset 
   await get('clear-history').dispatch('click');assert.equal(get('ats-platform').value,'general');
   assert.equal(get('save-ats-note').textContent,'');assert.equal(values.has(historyKey),false);
 });
+
+test('Overall readiness requires full supported keyword coverage and all five content checks',()=>{
+  const version=tailorResume(MASTER_RESUME,jd);
+  version.audit={total:10,after:10,targetMet:true};
+  const complete=reviewATS(version);
+  assert.equal(complete.issues,0);
+  assert.equal(complete.readiness,10);
+  version.resume.email='';
+  assert.equal(reviewATS(version).readiness,9.2);
+  version.resume.email=MASTER_RESUME.email;
+  version.audit={total:1000,after:999,targetMet:false};
+  assert.equal(reviewATS(version).readiness,9.9);
+  version.audit={total:0,after:0,targetMet:false};
+  assert.equal(reviewATS(version).readiness,null);
+});
+
+test('Bundled downloads show extract-first guidance and skip resume-only size limits',()=>{
+  const version=tailorResume(MASTER_RESUME,jd,{ats:'workable'});
+  const payload=createDownloadPayload(version,'both','pdf');
+  const review=reviewATSFile(payload,{size:9999999});
+  assert.match(review.note,/ZIP archive.*Extract the resume and cover letter/);
+  assert.ok(review.warnings.every(warning=>!/exceeds/.test(warning)));
+});

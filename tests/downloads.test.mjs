@@ -166,3 +166,51 @@ test('Private handoff pins the prepared snapshot to the opened tab and removes t
   const release=configurePrivateHandoff(link,payload,status,host);const {promise}=link.click();await promise;
   assert.deepEqual(readDownloadTransfer(child),payload);assert.equal(original.size,0);assert.ok(!link.href.includes('#'));release();
 });
+
+test('Both documents download in one ZIP with a valid separately named file in every format',async()=>{
+  for(const script of ['jszip.min.js','docx.js','pdf-lib.min.js']){
+    vm.runInThisContext(await fs.readFile(new URL('../dist/vendor/'+script,import.meta.url),'utf8'));
+  }
+  const fonts=await Promise.all(['NimbusSans-Regular','NimbusSans-Bold'].map(n=>
+    fs.readFile(new URL('../dist/vendor/'+n+'.cff',import.meta.url))));
+  const {JSZip,docx,PDFLib}=globalThis;
+  for(const format of ['docx','pdf','txt']){
+    const payload=createDownloadPayload(version,'both',format);
+    const transferred=readDownloadTransfer(hostFor(payload));
+    assert.deepEqual(transferred,payload);
+    assert.equal(payload.name,'Le Resume Studio - Application.zip');
+    assert.ok(!Object.hasOwn(payload,'master'));
+    assert.ok(!Object.hasOwn(payload.letter,'evidence'));
+    const blob=await createExportBlob(transferred,{zip:JSZip,docx,pdf:PDFLib,fonts});
+    assert.equal(blob.type,'application/zip');
+    const zip=await JSZip.loadAsync(await blob.arrayBuffer(),{checkCRC32:true});
+    const files=['Le Resume Studio.'+format,'Le Resume Studio - Cover Letter.'+format];
+    assert.deepEqual(Object.keys(zip.files).sort(),files.slice().sort());
+    const markers=[version.resume.summary,version.coverLetter.paragraphs[0]];
+    for(const [index,name] of files.entries()){
+      const bytes=await zip.file(name).async('uint8array');
+      if(format==='txt')assert.ok(new TextDecoder().decode(bytes).includes(markers[index]));
+      else if(format==='docx'){
+        const doc=await JSZip.loadAsync(bytes);
+        assert.ok((await doc.file('word/document.xml').async('string')).includes(markers[index]));
+      }else assert.ok((await PDFLib.PDFDocument.load(bytes)).getPageCount()>0);
+    }
+  }
+});
+
+test('A bundle requires both documents and uses the ZIP type in the save picker',async()=>{
+  const payload=createDownloadPayload(version,'both','txt');
+  assert.throws(()=>encodeDownloadPayload({...payload,letter:null}),/cover letter data is incomplete/);
+  assert.throws(()=>encodeDownloadPayload({...payload,resume:{...payload.resume,roles:null}}),/resume data is incomplete/);
+  assert.throws(()=>encodeDownloadPayload({...payload,name:'Wrong.txt'}),/incomplete/);
+  const host=hostFor(payload),link=new Element(),status=new Element();
+  host.showSaveFilePicker=async options=>{
+    assert.equal(options.suggestedName,payload.name);
+    assert.deepEqual(options.types,[{description:'ZIP archive',accept:{'application/zip':['.zip']}}]);
+    return {createWritable:async()=>({write:async()=>{},close:async()=>{}})};
+  };
+  const cleanup=configureSaveLink(link,status,new Blob(['test'],{type:'application/zip'}),payload,host);
+  await link.click().promise;
+  cleanup();
+  assert.match(status.textContent,/^File saved/);
+});

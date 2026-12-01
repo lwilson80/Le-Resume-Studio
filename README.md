@@ -20,7 +20,7 @@ Clear saved versions deletes each saved application as a whole, including its re
 
 Source modules are in `dist/`. Vendored `docx` and `pdf-lib` browser builds include their upstream licenses in `dist/vendor/`.
 
-Validation: `npm test` (93 passing checks). The checks include all six resume/cover letter exports, transfers between app and browser contexts, save completion and cancellation, and download-manager fallback. ATS export validation uses the primary artifact runtime with `tests/ats-export-check.mjs` and the same vendored browser libraries as the app. `ATS_COMPATIBILITY.md` records rendered-document/text-extraction checks and verification limits.
+Validation uses `npm test` (143 passing checks). The checks include all nine export choices, transfers between app and browser contexts, save completion and cancellation, and download-manager fallback. ATS export validation uses the primary artifact runtime with `tests/ats-export-check.mjs` and the same vendored browser libraries as the app. `ATS_COMPATIBILITY.md` records rendered-document/text-extraction checks and verification limits.
 
 Accessibility targets WCAG 2.2 AA. The app includes keyboard tabs, named dialogs with focus return, persistent screen-reader status messages, associated field errors, larger targets, revised contrast, relative text sizes, reflow rules, reduced motion and forced-color support. `ACCESSIBILITY.md` records the implemented improvements, automated checks and the browser/assistive-technology verification still needed before a conformance claim.
 
@@ -35,7 +35,7 @@ All 46 requested ATS names are selectable. An ATS review checks resume content a
 
 ## Documentation
 
-These guides describe the published version 13, reviewed October 11, 2026.
+These guides describe published version 23, reviewed December 1, 2026.
 
 | Guide | PDF | Editable Word |
 | --- | --- | --- |
@@ -97,3 +97,11 @@ Every detected role renders as its own expanded semantic section under Experienc
 Imports recognize combined two-line employment headings as well as three-line and inline headings. All parsed jobs remain in source order in both tailoring lengths, including low-relevance roles and jobs without bullets. auditEmploymentHistory checks original titles, companies and dates and blocks generation if any job is lost. The preview reports the retained count; users should compare the parsed Experience list with their original file because heuristic extraction cannot certify every layout.
 
 Keyword support excludes recognized negated experience and learning goals, and comes from qualification fields rather than contact or employer names. Separate affirmative source evidence can support a skill. Summaries do not invent a professional title from shared job keywords. Source-supported employer wording targets 10/10; unsupported requirements remain gaps and lower the score. The diagnostic is not live ATS certification or a hiring guarantee. All 138 automated checks pass, including all-job exports in Word, PDF and TXT. Native device and screen-reader testing remains pending.
+
+## Combined export and overall resume readiness in version 23
+
+Choose Resume, Cover letter, or Both documents, then choose Word, PDF, or plain text. The individual resume downloads as `Le Resume Studio` with the selected extension. Both documents prepares `Le Resume Studio - Application.zip` with separate resume and cover letter files in the selected format. Open the ZIP and use the individual files for employer uploads. The applicant’s name remains in the documents.
+
+The preview shows overall resume readiness alongside the keyword scores. The overall score allocates up to six points for detected phrases supported by the master and present in the output. Five content checks share the other four points. Full coverage and all five checks are required for 10/10. No overall score appears when the posting yields no keywords. The Writing review links to the Missouri State Career Center action verb guide.
+
+All 143 automated checks passed. Chromium preview checks covered tailoring a fictional application, keyboard tab selection and focus return, and ZIP preparation in a desktop tab and a 320 CSS-pixel frame. Native Safari, mobile operating systems, and assistive technologies remain to be tested. The automated GitHub sync checks for published updates on the linked hourly schedule.

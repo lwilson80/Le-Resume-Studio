@@ -14,7 +14,7 @@ export const ATS_TEMPLATE_RULES=['Single column with standard section headings.'
 export function getATSProfile(id) {return ATS_PLATFORMS.find(p=>p.id===id)||ATS_PLATFORMS[0];}
 
 export function reviewATS(version,id=version?.ats) {
-  const profile=getATSProfile(id);if(!version)return {profile,checks:[],issues:0};
+  const profile=getATSProfile(id);if(!version)return {profile,checks:[],issues:0,readiness:null};
   const r=version.resume,nonempty=s=>typeof s==='string'&&s.trim().length>0;
   const checks=[
     {id:'name',ok:nonempty(r.name),label:'Applicant name',detail:'A full name appears before the resume sections.'},
@@ -24,14 +24,27 @@ export function reviewATS(version,id=version?.ats) {
     {id:'keywords',ok:version.audit?.targetMet===true,label:'10/10 resume keyword target',detail:version.audit?.total?`${version.audit.after} of ${version.audit.total} detected job phrases are included with source evidence.`:'Add specific skills and responsibilities to the job description.'},
     {id:'placeholders',ok:!/(?:\[(?:your |insert |name|company|date)|lorem ipsum)/i.test(resumeText(r)),label:'Completed wording',detail:'Review placeholders and confirm every statement is accurate.'}
   ];
-  return {profile,checks,issues:checks.filter(c=>!c.ok).length};
+  const content=checks.filter(check=>check.id!=='keywords');
+  const passed=content.filter(check=>check.ok).length;
+  const audit=version.audit;
+  // Reserve a perfect score for complete evidence-backed coverage and every content check.
+  const points=audit?.total?6*audit.after/audit.total+4*passed/content.length:null;
+  const complete=audit?.targetMet===true&&passed===content.length;
+  const readiness=points===null?null:complete?10:Math.min(9.9,Math.round(points*10)/10);
+  return {profile,checks,issues:checks.filter(c=>!c.ok).length,readiness};
 }
 export function reviewATSFile(payload,blob) {
   const profile=getATSProfile(payload.ats),warnings=[],size=blob.size;
   if(payload.kind==='resume'&&profile.resumeFormats&&!profile.resumeFormats.includes(payload.format))warnings.push(`${profile.name}: choose Word or PDF for the resume upload. Use this plain text file for copying into a form.`);
   if(payload.kind==='resume'&&profile.maxResumeBytes&&size>profile.maxResumeBytes)warnings.push(`${profile.name}: this file exceeds its documented ${profile.maxResumeBytes/1000000} MB resume limit. Try Word or reduce the document before uploading.`);
-  const text=payload.kind==='cover'?coverLetterText(payload.letter,payload.resume):resumeText(payload.resume);
+  const text=[
+    payload.kind!=='cover'?resumeText(payload.resume):'',
+    payload.kind!=='resume'?coverLetterText(payload.letter,payload.resume):''
+  ].join('\n');
   const plain=text.normalize('NFKD').replace(/[\u0300-\u036f\u2018\u2019\u201c\u201d\u2013\u2014\u2022]/g,'');
   if(payload.format==='pdf'&&/[^\x20-\x7e\n\r\t]/.test(plain))warnings.push('Some characters are outside this PDF font’s character set. Use Word or plain text to preserve them.');
+  if(payload.kind==='both')return {profile,size,warnings,note:
+    'ZIP archive · '+(size/1000).toFixed(1)+' KB. Extract the resume and cover letter before uploading. '+
+    (warnings.length?warnings.join(' '):'Check each file against the employer’s upload instructions.')};
   return {profile,size,warnings,note:`${profile.name} · ${(size/1000).toFixed(1)} KB. ${warnings.length?warnings.join(' '):'Check the employer’s upload instructions and review the fields after upload.'}`};
 }

@@ -3,7 +3,7 @@ export const cloneData=(value,host=globalThis)=>typeof host.structuredClone==='f
 export const hasOwn=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
 
 const loads=new WeakMap();
-const libraries={docx:{global:'docx',file:'docx.js',label:'Word'},pdf:{global:'PDFLib',file:'pdf-lib.min.js',label:'PDF'}};
+const libraries={docx:{global:'docx',file:'docx.js',label:'Word'},pdf:{global:'PDFLib',file:'pdf-lib.min.js',label:'PDF'},zip:{global:'JSZip',file:'jszip.min.js',label:'ZIP'}};
 export function loadExportLibrary(format,host=globalThis,doc=host.document) {
   const library=libraries[format];
   if(!library)return Promise.reject(new Error('Choose Word, PDF, or plain text.'));
@@ -16,7 +16,7 @@ export function loadExportLibrary(format,host=globalThis,doc=host.document) {
     let timer;
     const finish=failed=>{
       clearTimeout(timer);script.onload=null;script.onerror=null;
-      if(failed||!host[library.global]){pending.delete(format);script.remove();reject(new Error('The '+library.label+' export library could not load. Try again or choose plain text.'));}
+      if(failed||!host[library.global]){pending.delete(format);script.remove();reject(new Error('The '+library.label+' export library could not load. Try again or '+(format==='zip'?'download the documents individually.':'choose plain text.')));}
       else resolve(host[library.global]);
     };
     script.onload=()=>finish(false);script.onerror=()=>finish(true);

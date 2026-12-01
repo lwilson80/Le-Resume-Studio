@@ -53,3 +53,7 @@ Word and PDF uploads retain detected typography, supported section order and rol
 ## Repeat uploads — version 17
 
 Select the same source resume file as often as needed, without changing its filename or applicant name. The native picker is cleared before opening and after upload completion. Each successful upload replaces the current master; failed or canceled selections preserve it. Uploading alone does not create saved application versions. The release passes 126 automated checks, including repeat reads, corrected same-name files, failed retry and cancellation. Native Safari/mobile picker interactions remain unverified.
+
+## Version 23 verification
+
+The Both documents option uses the same labeled select, format buttons, and named save dialog as individual exports. Bundle-specific button names announce what will be prepared. Chromium preview checks confirmed Arrow Right selects the cover letter tab and Escape restores focus to the plain-text export button. A 320 CSS-pixel frame exposed the bundle controls and save dialog without horizontal page overflow. Verify with real screen readers and devices before a conformance claim.

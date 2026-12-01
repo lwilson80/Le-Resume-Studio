@@ -7,7 +7,7 @@ import {MASTER_RESUME} from './fixtures/master-resume.js';
 import {tailorResume} from '../dist/engine.js';
 import {createDocx,createPdf,createCoverDocx,createCoverPdf} from '../dist/exports.js';
 import {readDownloadTransfer} from '../dist/downloads.js';
-import {setup} from './dom-adapter.mjs';
+import {setup,enterMaster} from './dom-adapter.mjs';
 
 test('Returning visitor starts with a blank workspace, tailors from their saved master, persists a version, and switches tabs',async()=>{
   const {get,values}=await setup();
@@ -240,7 +240,7 @@ test('Inside ChatGPT, export offers a browser page carrying the edited document'
   // A second export replaces the old save handler and retains the right file.
   await get('download-txt').dispatch('click');
   assert.equal(get('save-file').events.click.length,1);
-  assert.match(get('save-filename').textContent,/_Resume\.txt$/);
+  assert.equal(get('save-filename').textContent,'Le Resume Studio.txt');
 });
 test('The shipped browser export libraries generate actual PDF and DOCX bytes',async()=>{
   // Use one realm, just as the browser does; pdf-lib uses Array instanceof checks.
@@ -259,4 +259,22 @@ test('The shipped browser export libraries generate actual PDF and DOCX bytes',a
   const letterBlob=await createCoverDocx(result.coverLetter,result.resume,globalThis.docx);
   const letterDocx=new Uint8Array(await letterBlob.arrayBuffer());
   assert.equal(letterDocx[0],0x50);assert.equal(letterDocx[1],0x4b);assert.ok(letterDocx.length>5000);
+});
+
+test('Both documents remain selected while reviewing the two tabs',async()=>{
+  const ui=await setup({},false,{fresh:true});
+  const {get}=ui;
+  await enterMaster(ui);
+  get('job-description').value='The Business Applications Analyst supports Salesforce, SQL reporting, application support, documentation, and testing while resolving workflow issues.';
+  await get('tailor-form').dispatch('submit');
+  get('export-document').value='both';
+  await get('export-document').dispatch('change');
+  assert.equal(get('resume-panel').hidden,false);
+  assert.match(get('export-caption').textContent,/one ZIP file/);
+  assert.match(get('download-docx').attrs['aria-label'],/both documents/);
+  await get('tab-cover').dispatch('click');
+  assert.equal(get('cover-panel').hidden,false);
+  assert.equal(get('export-document').value,'both');
+  assert.match(get('match-readiness').textContent,/Overall resume readiness: [\d.]+\/10/);
+  assert.match(get('ats-panel').innerHTML,/five checks covering name/);
 });

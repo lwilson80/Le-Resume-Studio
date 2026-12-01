@@ -1,9 +1,9 @@
 import {resumeFormat} from './formatting.js';
 import {PrivateVault,VAULT_KEY} from './privacy.js';
 import {createBlankMaster,roleHeaderFields} from './resume.js';
-import {tailorResume, auditEmploymentHistory, auditResume, resumeText, createCoverLetter, coverLetterText,reviewApplication} from './engine.js';
+import {tailorResume, auditEmploymentHistory, auditResume, resumeText, createCoverLetter,reviewApplication} from './engine.js';
 import {WRITING_PROFILE,polishResume,polishCoverLetter} from './writing.js';
-import {createDownloadPayload,createExportBlob,configureSaveLink,configureShareButton,configurePrivateHandoff,isEmbedded} from './downloads.js';
+import {createDownloadPayload,createExportBlob,configureSaveLink,configureShareButton,configurePrivateHandoff,documentText,isEmbedded} from './downloads.js';
 import {initializeDialogs,openDialog,closeDialog,notify,fieldError,clearFieldError,showFieldError,focusElement} from './accessibility.js';
 import {cloneData,trackViewport} from './browser.js';
 import {ATS_PLATFORMS,ATS_TEMPLATE_RULES,getATSProfile,reviewATS,reviewATSFile} from './ats.js';
@@ -78,11 +78,14 @@ function ensureCoverLetter(version) {
   if (!c || !Array.isArray(c.paragraphs) || !c.paragraphs.length || !c.paragraphs.every(p=>typeof p==='string') || !['date','salutation','closing','signature'].every(k=>typeof c[k]==='string')) version.coverLetter=createCoverLetter(version);
   return version.coverLetter;
 }
+const exportLabels={resume:'resume',cover:'cover letter',both:'both documents'};
+const exportKind=()=>$('export-document').value;
 function updateExportChoice() {
-  const label=$('export-document').value==='cover'?'cover letter':'resume';
-  $('export-caption').textContent=current ? 'Choose a format, then save your file.' : 'Tailor your resume to enable downloads.';
-  $('copy-resume').setAttribute('title','Copy '+label+' text');
-  $('copy-resume').setAttribute('aria-label','Copy '+label+' text');
+  const kind=exportKind(),label=exportLabels[kind];
+  $('export-caption').textContent=current ? (kind==='both'?'Choose a format to download both documents in one ZIP file.':'Choose a format, then save your file.') : 'Tailor your resume to enable downloads.';
+  const copyLabel=kind==='both'?'Copy text of both documents':'Copy '+label+' text';
+  $('copy-resume').setAttribute('title',copyLabel);
+  $('copy-resume').setAttribute('aria-label',copyLabel);
   for (const [format,name] of [['pdf','PDF'],['docx','Word .docx'],['txt','plain text']]) $('download-'+format).setAttribute('aria-label','Prepare '+label+' '+name+' download');
   $('edit-output').setAttribute('title','Edit tailored '+(activeTab==='cover'?'cover letter':'resume'));
   $('edit-output').setAttribute('aria-label','Edit tailored '+(activeTab==='cover'?'cover letter':'resume'));
@@ -96,7 +99,7 @@ function setTab(name) {
     $(tab + '-panel').hidden = tab !== name;
     $(tab + '-panel').tabIndex = tab === name ? 0 : -1;
   }
-  if (name==='resume'||name==='cover') $('export-document').value=name;
+  if ((name==='resume'||name==='cover')&&exportKind()!=='both') $('export-document').value=name;
   updateExportChoice();
 }
 function renderDocument(resume) {
@@ -133,13 +136,16 @@ function renderKeywords() {
   $('keywords-panel').innerHTML=`<div class="keyword-scores">${card('Resume',a)}${card('Cover letter',c)}</div><p class="target-note">${targetNote}</p><p class="analysis-note">10/10 means every unique job phrase detected by the app appears in the document and is supported by your master resume. Matches ignore case and punctuation. Negated experience and learning goals do not establish a qualification. Employers, dates and job titles are preserved; unsupported requirements are shown as gaps. Cover letter scores use its body. The app uses a keyword catalog and stated-skill detection; add any relevant phrases it missed. Additional terms absent from the posting do not affect the score. Employers may use other criteria, screening questions, and scoring rules.</p><div class="keyword-table-wrap" tabindex="0" role="region" aria-label="Scrollable keyword comparison"><table class="keyword-table"><caption>Keyword matches and source evidence</caption><thead><tr><th scope="col">Keyword</th><th scope="col">Resume</th><th scope="col">Cover letter</th><th scope="col">Source</th></tr></thead><tbody>${rows}</tbody></table></div><h3 class="analysis-heading">Needs your confirmation <span>${gaps.length} keyword groups</span></h3><div class="keyword-list">${gaps.map(k=>keywordChip(k,'gap')).join('')||'<p class="analysis-note">No unsupported job terms detected. Review the full posting for other requirements.</p>'}</div>${gaps.length?'<p class="gap-note">If you have these qualifications, add accurate evidence to your master resume and tailor again. Unsupported experience is never added just to raise a score.</p>':''}<h3 class="analysis-heading">Where the evidence comes from</h3>${evidence||'<p class="analysis-note">Source evidence will appear here for matched terms.</p>'}`;
 }
 function renderATS() {
-  const {profile,checks,issues}=reviewATS(current,$('ats-platform').value);
-  $('ats-panel').innerHTML=`<div class="writing-perspective"><span class="eyebrow">ATS FORMAT REVIEW</span><h3>${escape(profile.name)}</h3><p>${escape(profile.note)}</p></div>${current?`<h3 class="analysis-heading">Resume content checks</h3><p class="analysis-note">${issues?`${issues} check${issues===1?' needs':'s need'} review.`:'All listed content checks are ready.'} These checks review your documents, not the employer’s ATS.</p><ul class="ats-checks">${checks.map(c=>`<li><strong>${c.ok?'✓ Ready':'! Needs review'}</strong><span>${escape(c.label)}<small>${escape(c.detail)}</small></span></li>`).join('')}</ul>`:'<p class="analysis-empty">Tailor your documents to check their content.</p>'}<h3 class="analysis-heading">Export format</h3><ul class="writing-standards">${ATS_TEMPLATE_RULES.map(r=>`<li>${escape(r)}</li>`).join('')}</ul><p class="analysis-note">Choose Word or a text-based PDF when the application accepts it. Plain text is also available for copying into forms. File size and format checks appear when you prepare a download.</p>${profile.sources.length?`<h3 class="analysis-heading">Platform guidance</h3><ul class="ats-sources">${profile.sources.map(([label,url])=>`<li><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(label)}<span class="sr-only"> (opens in a new tab)</span></a></li>`).join('')}</ul>`:''}<p class="gap-note">The app is not connected to these 46 systems and cannot guarantee acceptance, ranking, or an interview. Most platforms use the shared format guidance above; specific guidance is shown where verified. Review the fields filled after upload and answer screening questions accurately.</p>`;
+  const {profile,checks,issues,readiness}=reviewATS(current,$('ats-platform').value);
+  const readinessLabel=readiness===null?'Add specific job keywords to calculate overall readiness.'
+    :'Overall resume readiness: '+readiness.toFixed(1)+' / 10.';
+  $('ats-panel').innerHTML=`<div class="writing-perspective"><span class="eyebrow">ATS FORMAT REVIEW</span><h3>${escape(profile.name)}</h3><p>${escape(profile.note)}</p></div>${current?`<h3 class="analysis-heading">${readinessLabel}</h3><p class="analysis-note">Up to 6 points come from supported job keywords. The other 4 come from five checks covering name, contact details, employment history, education, and completed wording.</p><h3 class="analysis-heading">Resume content checks</h3><p class="analysis-note">${issues?`${issues} check${issues===1?' needs':'s need'} review.`:'All listed content checks are ready.'} Employers use their own screening criteria.</p><ul class="ats-checks">${checks.map(c=>`<li><strong>${c.ok?'✓ Ready':'! Needs review'}</strong><span>${escape(c.label)}<small>${escape(c.detail)}</small></span></li>`).join('')}</ul>`:'<p class="analysis-empty">Tailor your documents to check their content.</p>'}<h3 class="analysis-heading">Export format</h3><ul class="writing-standards">${ATS_TEMPLATE_RULES.map(r=>`<li>${escape(r)}</li>`).join('')}</ul><p class="analysis-note">Choose Word or a text-based PDF when the application accepts it. Plain text is also available for copying into forms. File size and format checks appear when you prepare a download.</p>${profile.sources.length?`<h3 class="analysis-heading">Platform guidance</h3><ul class="ats-sources">${profile.sources.map(([label,url])=>`<li><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(label)}<span class="sr-only"> (opens in a new tab)</span></a></li>`).join('')}</ul>`:''}<p class="gap-note">The app is not connected to these 46 systems and cannot guarantee acceptance, ranking, or an interview. Most platforms use the shared format guidance above; specific guidance is shown where verified. Review the fields filled after upload and answer screening questions accurately.</p>`;
+  return readiness;
 }
 function renderWriting() {
   if(!current){$('writing-panel').innerHTML='<p class="analysis-empty">Tailor your documents to review English, action verbs, and the hiring perspective.</p>';return;}
   const r=current.review,issues=[...r.resumeIssues,...r.coverIssues];
-  $('writing-panel').innerHTML=`<div class="writing-perspective"><span class="eyebrow">WRITING PERSPECTIVE</span><h3>${escape(WRITING_PROFILE.perspective)}</h3><p>Prioritize relevance, clear accomplishments, accurate responsibilities, and concise English.</p></div><div class="writing-stats"><div><strong>${r.actionBullets}/${r.totalBullets}</strong><span>Bullets with action verbs</span></div><div><strong>${r.correctionCount}</strong><span>Resume language edits</span></div><div><strong>${r.coverWords}</strong><span>Cover letter words</span></div></div><h3 class="analysis-heading">English and readability checks</h3><p class="analysis-note">Checks punctuation, repeated words, known wording errors, action-verb openings, and long sentences. These are automated checks; they cannot certify every grammar or factual detail.</p>${issues.length?issues.map(i=>`<div class="writing-issue"><strong>${escape(i.location)}</strong><p>${escape(i.message)}</p></div>`).join(''):'<p class="writing-pass">✓ No issues found by these checks.</p>'}<h3 class="analysis-heading">Action verbs used</h3><div class="keyword-list">${r.usedVerbs.map(v=>`<span class="keyword-chip">${escape(v)}</span>`).join('')}</div><details class="verb-bank"><summary>Your full action verb bank · ${r.bankCount} distinct verbs</summary>${r.categories.map(c=>`<h4>${escape(c.name)}</h4><p>${c.verbs.map(escape).join(' · ')}</p>`).join('')}</details><h3 class="analysis-heading">Writing standards</h3><ul class="writing-standards">${WRITING_PROFILE.standards.map(s=>`<li>${escape(s)}</li>`).join('')}</ul>`;
+  $('writing-panel').innerHTML=`<div class="writing-perspective"><span class="eyebrow">WRITING PERSPECTIVE</span><h3>${escape(WRITING_PROFILE.perspective)}</h3><p>Prioritize relevance, clear accomplishments, accurate responsibilities, and concise English.</p></div><div class="writing-stats"><div><strong>${r.actionBullets}/${r.totalBullets}</strong><span>Bullets with action verbs</span></div><div><strong>${r.correctionCount}</strong><span>Resume language edits</span></div><div><strong>${r.coverWords}</strong><span>Cover letter words</span></div></div><h3 class="analysis-heading">English and readability checks</h3><p class="analysis-note">Checks punctuation, repeated words, known wording errors, action-verb openings, and long sentences. These are automated checks; they cannot certify every grammar or factual detail.</p>${issues.length?issues.map(i=>`<div class="writing-issue"><strong>${escape(i.location)}</strong><p>${escape(i.message)}</p></div>`).join(''):'<p class="writing-pass">✓ No issues found by these checks.</p>'}<h3 class="analysis-heading">Action verbs used</h3><p class="analysis-note"><a href="https://careercenter.missouristate.edu/_Files/Handouts-Resume-Action-Verbs.pdf" target="_blank" rel="noopener noreferrer">Missouri State Career Center action verb guide<span class="sr-only"> (PDF, opens in a new tab)</span></a></p><div class="keyword-list">${r.usedVerbs.map(v=>`<span class="keyword-chip">${escape(v)}</span>`).join('')}</div><details class="verb-bank"><summary>Your full action verb bank · ${r.bankCount} distinct verbs</summary>${r.categories.map(c=>`<h4>${escape(c.name)}</h4><p>${c.verbs.map(escape).join(' · ')}</p>`).join('')}</details><h3 class="analysis-heading">Writing standards</h3><ul class="writing-standards">${WRITING_PROFILE.standards.map(s=>`<li>${escape(s)}</li>`).join('')}</ul>`;
 }
 function renderChanges() {
   if (!current) {$('changes-panel').innerHTML = '<p class="analysis-empty">Tailor a resume to compare the changes with your source.</p>'; return;}
@@ -148,7 +154,7 @@ function renderChanges() {
 function refreshView() {
   if(current){ensureCoverLetter(current);reviewApplication(current);}
   if(current)renderDocument(current.resume);else $('resume-document').innerHTML='';
-  renderCoverLetter(); renderKeywords(); renderWriting(); renderATS(); renderChanges();
+  renderCoverLetter(); renderKeywords(); renderWriting(); const readiness=renderATS(); renderChanges();
   const ready=!!masterReady();
   $('master-detail').textContent = ready?`${master.roles.length} role${master.roles.length===1?'':'s'} · saved in this browser`:'Add your resume to begin.';
   $('master-name').textContent = ready?'Master resume loaded':'No master resume added';
@@ -161,6 +167,7 @@ function refreshView() {
   $('match-strip').hidden = !current;
   $('keyword-count').textContent = current ? current.audit.total : '';
   $('preview-notice').textContent = current ? [current.title || 'Tailored resume', current.company, `${auditEmploymentHistory(current.resume,current.master).retained} of ${current.master.roles.length} source jobs retained`, 'Review against your uploaded file before applying.'].filter(Boolean).join(' · ') : 'Add a job description to create your resume and cover letter.';
+  $('match-readiness').textContent=readiness===null?'':'Overall resume readiness: '+readiness.toFixed(1)+'/10';
   if (current) {
     const a=current.audit,c=current.coverAudit;
     $('match-title').textContent = a.total?`Resume ${a.score.toFixed(1)}/10 · Cover letter ${c.score.toFixed(1)}/10 keyword match`:'No job keywords detected';
@@ -199,7 +206,11 @@ document.querySelector('.review-tabs').addEventListener('keydown', e => {
   setTab(tabs[i]); $('tab-' + tabs[i]).focus();
 });
 $('view-keywords').addEventListener('click', () => {setTab('keywords');focusElement($('keywords-panel'));});
-$('export-document').addEventListener('change',()=>{setTab($('export-document').value);});
+$('export-document').addEventListener('change',()=>{
+  const kind=exportKind();
+  if(kind==='both')updateExportChoice();
+  else setTab(kind);
+});
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeDialog(document,b.dataset.close)));
 for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', event => {if (event.target === dialog) {const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeDialog(document,dialog.id);}});
 $('open-help').addEventListener('click', event => openDialog(document,'help-dialog',event.currentTarget));
@@ -381,12 +392,12 @@ globalThis.addEventListener?.('storage', event => {
 let releaseDownload;
 async function exportSelected(format) {
   if(!current)return;
-  const version=clone(current),kind=$('export-document').value==='cover'?'cover':'resume',epoch=workspaceEpoch;
+  const version=clone(current),kind=exportKind(),epoch=workspaceEpoch;
   const button=$('download-'+format),prior=button.innerHTML;
   if (button.disabled) return;
   pendingExportMarkup.set(button,prior);
   button.disabled=true;button.textContent='Preparing…';
-  button.setAttribute('aria-busy','true');toast('Preparing your '+kind.replace('cover','cover letter')+' download. Please wait.');
+  button.setAttribute('aria-busy','true');toast('Preparing your '+exportLabels[kind]+' download. Please wait.');
   try {
     const payload=createDownloadPayload(version,kind,format);
     const blob=await createExportBlob(payload);
@@ -402,8 +413,8 @@ async function exportSelected(format) {
     $('save-file').textContent=embedded?'Download in this window':$('save-file').textContent;
     $('save-filename').textContent=payload.name;
     $('save-ats-note').textContent=reviewATSFile(payload,blob).note;
-    $('save-heading').textContent=kind==='cover'?'Save your cover letter':'Save your resume';
-    $('save-status').textContent=embedded?'Open the download page in a browser tab, then save your file. Your current document will carry over.':'Your file is ready. Choose where to save it below.';
+    $('save-heading').textContent=kind==='both'?'Save both documents':'Save your '+exportLabels[kind];
+    $('save-status').textContent=embedded?'Open the download page in a browser tab, then save your file. Your selected files will carry over.':'Your file is ready. Choose where to save it below.';
     openDialog(document,'save-dialog',button);
   } catch(error) {if(epoch===workspaceEpoch)toast(error.message||'The document could not be prepared. Please try again.');}
   finally {if(epoch===workspaceEpoch){pendingExportMarkup.delete(button);button.innerHTML=prior;button.disabled=!current;button.setAttribute('aria-busy','false');}}
@@ -411,13 +422,14 @@ async function exportSelected(format) {
 for(const format of ['docx','pdf','txt'])$('download-'+format).addEventListener('click',()=>exportSelected(format));
 $('copy-resume').addEventListener('click', async event => {
   if (!current) return;
-  const cover=$('export-document').value==='cover',text=cover?coverLetterText(current.coverLetter,current.resume):resumeText(current.resume),epoch=workspaceEpoch;
+  const kind=exportKind(),label=exportLabels[kind];
+  const text=documentText({kind,resume:current.resume,letter:current.coverLetter}),epoch=workspaceEpoch;
   try {
     if(typeof globalThis.navigator?.clipboard?.writeText!=='function')throw new Error('Manual copy needed');
-    await globalThis.navigator.clipboard.writeText(text);if(epoch===workspaceEpoch)toast(cover?'Cover letter text copied.':'Resume text copied.');
+    await globalThis.navigator.clipboard.writeText(text);if(epoch===workspaceEpoch)toast(kind==='both'?'Both documents copied.':kind==='cover'?'Cover letter text copied.':'Resume text copied.');
   }catch {
     if(epoch!==workspaceEpoch)return;
-    $('copy-heading').textContent=cover?'Copy cover letter text':'Copy resume text';$('copy-text').value=text;
+    $('copy-heading').textContent=kind==='both'?'Copy both documents':'Copy '+label+' text';$('copy-text').value=text;
     openDialog(document,'copy-dialog',event.currentTarget);
   }
 });

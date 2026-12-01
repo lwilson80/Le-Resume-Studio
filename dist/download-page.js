@@ -1,4 +1,4 @@
-import {createExportBlob,readDownloadTransfer,configureSaveLink,configureShareButton,configurePrivateHandoff,documentText,isEmbedded,FILE_TYPES} from './downloads.js';
+import {createExportBlob,readDownloadTransfer,configureSaveLink,configureShareButton,configurePrivateHandoff,documentText,isEmbedded,exportFileType} from './downloads.js';
 import {trackViewport} from './browser.js';
 import {reviewATSFile} from './ats.js';
 
@@ -7,9 +7,9 @@ export async function startDownloadPage(doc=globalThis.document,host=globalThis,
   $('download-content').setAttribute('aria-busy','true');
   try {
     const payload=readDownloadTransfer(host);
-    $('file-title').textContent=payload.kind==='cover'?'Save your cover letter':'Save your resume';
+    $('file-title').textContent=payload.kind==='both'?'Save both documents':payload.kind==='cover'?'Save your cover letter':'Save your resume';
     $('file-name').textContent=payload.name;
-    $('file-type').textContent=FILE_TYPES[payload.format].label;
+    $('file-type').textContent=exportFileType(payload).label;
     $('document-text').textContent=documentText(payload);
     const releaseHandoff=configurePrivateHandoff($('file-browser'),payload,$('file-status'),host);
     $('file-browser').hidden=!isEmbedded(host);

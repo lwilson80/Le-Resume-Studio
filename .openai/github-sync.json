@@ -3,12 +3,12 @@
   "project_id": "appgprj_6ac7b2d96ac48191874b7dc329630b3b",
   "github_repository": "lwilson80/Le-Resume-Studio",
   "branch": "main",
-  "site_version_number": 24,
-  "site_version_id": "appgprj_6ac7b2d96ac48191874b7dc329630b3b~appgver_bac933c7854c81919d8158143005a948",
-  "site_source_commit": "c8ecb6e140b16f9cb93ee8d80c8b847f774c3e6c",
-  "github_release_commit": "d1abe3babbd69d680945c50c53dec33f8407705a",
-  "app_dist_git_tree_sha": "a199acf8a43dd71e4c8379dbbd14c8aa899925a2",
-  "documentation_git_tree_sha": "176ba4f998cef5dd97607deb0f160296cb0e86b3",
+  "site_version_number": 25,
+  "site_version_id": "appgprj_6ac7b2d96ac48191874b7dc329630b3b~appgver_b558813c097481918502609ee385461e",
+  "site_source_commit": "6a092b4d8352dc96713ec3691f7879118b000417",
+  "github_release_commit": "8ce05c22cdef7c269dbf2b254cec7adf0d8bc85a",
+  "app_dist_git_tree_sha": "c9e808d4c9cbd6241a6aa8b6a6a43bbe0136b8b3",
+  "documentation_git_tree_sha": "7c6d25e198ae2435b8abc3fff778a051205309e2",
   "documentation_files": [
     "docs/Le_Resume_Studio_Developer_Guide.docx",
     "docs/Le_Resume_Studio_Developer_Guide.pdf",
@@ -20,7 +20,7 @@
   "verification": {
     "app_and_documentation_files_verified": 54,
     "repository_files_verified": 84,
-    "tests_passed": 146,
+    "tests_passed": 149,
     "documentation_pages_visually_reviewed": 23,
     "fictional_resume_exports_visually_reviewed": 0
   },

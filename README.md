@@ -14,13 +14,13 @@ Resume and cover letter keyword scores independently target 100% (10/10) of ever
 
 The master resume and up to ten tailored applications are saved on the visitor's device, including cover letters. Privacy and password encrypts these records in a local vault when enabled; otherwise they use ordinary localStorage. Sections 1 and 2 start blank on every app load, reload, browser restart, and browser back/forward restoration. Job title, company, job description, and additional keywords are cleared; preferences return to their defaults. Resume and cover letter previews remain empty until the visitor creates an application or explicitly opens a saved version. Job drafts are no longer persisted, and the legacy draft cache is removed. A reset also closes editors and save dialogs and invalidates pending generation/export results. The master resume and saved versions remain available from the sidebar. Word, PDF, and plain text exports use single-column layouts; PDF text is selectable.
 
-Exports now prepare a file and keep an explicit save link available instead of automatically clicking and discarding a Blob link. Where supported, a user click opens the native save picker and confirms success only after writing and closing the file. Other browsers use their download manager, with no claim that a requested download has completed. When the app runs inside ChatGPT, Open download page carries the exact selected document to a separate browser page; it uses an independent copy of the opener's sessionStorage. A five-minute transfer token enters the URL; the document never does. The parent removes the transfer record, the receiving tab consumes it and clears the token, and that tab retains its own snapshot for refresh. An unrelated browser session cannot retrieve a copied token. Blocked popups or session storage leave direct saving available. Generated files are saved through the visitor's browser, not stored on the Site server.
+Choose an export format, then use **Download file** to save from your browser’s download manager. **Choose a folder** opens the optional native picker in a supported browser. Its confirmation follows the file write and close. **Open download page** opens the selected document or ZIP in a new tab. When the tab cannot read the session snapshot, it requests that snapshot from the exact opener using a short-lived token and same-origin window messaging. The URL carries the token, and export data stays in the browser. The download tab can keep a session copy for refresh when storage is available.
 
 Clear saved versions deletes each saved application as a whole, including its resume, cover letter, source snapshot, job description, and reviews, immediately on the button click. It removes the unprotected history key (with an empty-array fallback), or awaits an encrypted empty-history write when password protection is enabled, clears the in-memory list and current application, closes editors and prepared save dialogs, revokes download links, and resets the saved count to zero. Other open app tabs respond to the storage deletion so they cannot restore stale history. The master resume is retained. Storage deletion failures leave an explicit message and an enabled retry button instead of claiming success. Already downloaded files and separate download-page snapshots are outside the app's saved-version history.
 
 Source modules are in `dist/`. Vendored `docx` and `pdf-lib` browser builds include their upstream licenses in `dist/vendor/`.
 
-Validation uses `npm test` (146 passing checks). The checks include all nine export choices, transfers between app and browser contexts, save completion and cancellation, and download-manager fallback. ATS export validation uses the primary artifact runtime with `tests/ats-export-check.mjs` and the same vendored browser libraries as the app. `ATS_COMPATIBILITY.md` records rendered-document/text-extraction checks and verification limits.
+Validation uses `npm test` (149 passing checks). The checks include all nine export choices, transfers between app and browser contexts, save completion and cancellation, and download-manager fallback. ATS export validation uses the primary artifact runtime with `tests/ats-export-check.mjs` and the same vendored browser libraries as the app. `ATS_COMPATIBILITY.md` records rendered-document/text-extraction checks and verification limits.
 
 Accessibility targets WCAG 2.2 AA. The app includes keyboard tabs, named dialogs with focus return, persistent screen-reader status messages, associated field errors, larger targets, revised contrast, relative text sizes, reflow rules, reduced motion and forced-color support. `ACCESSIBILITY.md` records the implemented improvements, automated checks and the browser/assistive-technology verification still needed before a conformance claim.
 
@@ -35,7 +35,7 @@ All 46 requested ATS names are selectable. An ATS review checks resume content a
 
 ## Documentation
 
-These guides describe published version 24, reviewed December 1, 2026.
+These guides describe published version 25, reviewed December 1, 2026.
 
 | Guide | PDF | Editable Word |
 | --- | --- | --- |
@@ -111,3 +111,9 @@ All 143 automated checks passed. Chromium preview checks covered tailoring a fic
 The import recognizes job titles with employment dates at the end of the same extracted line. One company heading can cover several dated positions. Each position keeps its title, company, dates, and source order. Wrapped accomplishment lines stay with their bullet. This fixes a PDF layout in which later jobs appeared as text under the first role.
 
 A previously uploaded master can recover missing jobs from its saved source text on reload or when its password-protected workspace is unlocked. The recovery requires additional complete roles and checks that previously complete roles are still present. Generate a new application to use the corrected master. Both tailoring lengths and all three resume export formats retain the imported roles. All 146 automated tests passed, including a fictional two-page PDF with seven roles and stored-master recovery tests.
+
+## Direct downloads and private browser handoff in version 25
+
+The save dialog and download page provide Download file for Word, PDF, TXT, and ZIP. Choose a folder is optional. Folder cancellation or a failed write leaves Download file available.
+
+The handoff uses a five-minute token and checks the sender, origin, and destination window. If storage is blocked, the new tab requests the snapshot while the app tab is open. Chromium preview checks completed PDF, Word, and plain-text downloads and downloaded the two-document ZIP from a storage-restricted frame. All 149 automated tests passed.

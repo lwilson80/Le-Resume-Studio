@@ -18,13 +18,13 @@ Review date: 2026-10-12. Intended targets: current desktop Safari, Chrome, Edge 
 
 | Capability | App behavior |
 | --- | --- |
-| Native folder picker available outside an embedded frame | Opens the picker on Save file; confirms only after the write stream closes. |
-| No folder picker | Uses the browser's normal download link and filename. |
+| Native folder picker available outside an embedded frame | Choose a folder opens the picker and confirms after the write stream closes. Download file remains available. |
+| Normal or unavailable folder picker | Download file uses the browser’s download manager and suggested filename. |
 | File sharing supported for this format | Offers Share file; the device may provide Save to Files or another destination. |
 | Share API absent, format unsupported, or embedded frame | Hides Share file; keeps ordinary downloads and the browser-page handoff. |
 | Clipboard available and permitted | Copies the selected resume or cover letter. |
 | Clipboard absent or denied | Provides selectable text in the copy dialog. |
-| Browser storage unavailable | Keeps the current session functional and displays a persistent notice. |
+| Browser storage unavailable | The current tab remains usable. The download tab can request an authorized snapshot from its opener. |
 | VisualViewport unavailable | Uses CSS viewport sizing. |
 
 ## Verification
@@ -92,3 +92,7 @@ Keyword support excludes recognized negated experience and learning goals, and c
 ## Version 23 export workflow
 
 Both documents prepares the selected format as two separate files inside a ZIP archive. The existing browser save, download, share, and private handoff paths accept the ZIP type. ZIP preparation loads the bundled JSZip library on demand, even when the files inside are plain text. A 320 CSS-pixel Chromium frame rendered the Word bundle dialog without horizontal page overflow. Native Safari, mobile file pickers and share sheets, and desktop screen readers remain in the device test plan.
+
+## Version 25 download verification
+
+Chrome preview runs completed direct PDF, Word, and TXT downloads, with the folder option available separately. A sandbox test denied session storage in the embedded app, opened the download page, and downloaded the two-Word-file ZIP. Automated tests also covered cancellation, write failure, blocked popups, and rejection of messages from the wrong window or origin. Native Safari, mobile sharing, and assistive-technology testing remain open.

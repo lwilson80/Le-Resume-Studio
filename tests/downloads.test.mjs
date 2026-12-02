@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import {MASTER_RESUME} from './fixtures/master-resume.js';
 import {tailorResume} from '../dist/engine.js';
-import {createDownloadPayload,encodeDownloadPayload,decodeDownloadPayload,downloadPageUrl,createExportBlob,configureSaveLink,readDownloadTransfer,documentText,configurePrivateHandoff} from '../dist/downloads.js';
+import {createDownloadPayload,encodeDownloadPayload,decodeDownloadPayload,downloadPageUrl,createExportBlob,configureSaveLink,configureFolderButton,readDownloadTransfer,receiveDownloadTransfer,documentText,configurePrivateHandoff} from '../dist/downloads.js';
 import {startDownloadPage} from '../dist/download-page.js';
 
 const version=tailorResume(MASTER_RESUME,'Our Billing Analyst manages WIP, AR, billing recommendations, reports, forecasts and month-end close. Track realization and utilization and advise partners on engagement economics.',{title:'Billing Analyst',company:'Example & Company'});
@@ -87,15 +87,15 @@ test('The save picker starts directly on a click and confirms saving only after 
     events.push('picker');assert.equal(options.startIn,'downloads');assert.equal(options.suggestedName,payload.name);
     return Promise.resolve({name:'Chosen_Name.txt',createWritable:async()=>({write:async data=>{assert.equal(data,blob);events.push('write');},close:async()=>{events.push('close');atClose();await closeDone;}})});
   };
-  const cleanup=configureSaveLink(link,status,blob,payload,host);
-  const {event,promise}=link.click();
-  assert.deepEqual(events,['picker']);assert.equal(event.prevented,true);
+  const cleanup=configureFolderButton(link,status,blob,payload,host);
+  const {promise}=link.click();
+  assert.deepEqual(events,['picker']);
   await closeReached;
-  assert.equal(link.attrs['aria-busy'],'true');assert.equal(link.attrs['aria-disabled'],'true');
+  assert.equal(link.attrs['aria-busy'],'true');assert.equal(link.disabled,true);
   assert.doesNotMatch(status.textContent,/File saved/);
   releaseClose();await promise;
   assert.deepEqual(events,['picker','write','close']);assert.equal(status.textContent,'File saved: Chosen_Name.txt.');
-  assert.equal(link.attrs['aria-disabled'],undefined);
+  assert.equal(link.disabled,false);
   assert.equal(link.attrs['aria-busy'],undefined);
   cleanup();assert.equal(link.events.size,0);
 });
@@ -103,29 +103,36 @@ test('Ordinary and embedded download links never claim the browser saved a file'
   const payload=createDownloadPayload(version,'resume','txt'),blob=new Blob(['File contents']);
   for(const embedded of [false,true]){
     const host=hostFor(payload,embedded),link=new Element(),status=new Element();
-    if(embedded)host.showSaveFilePicker=()=>assert.fail('An embedded frame cannot open the save picker.');
-    const cleanup=configureSaveLink(link,status,blob,payload,host);
+    host.showSaveFilePicker=()=>assert.fail('Direct download must skip the save picker.');
+    const cleanup=configureSaveLink(link,status,blob,payload);
+    const folder=new Element(),releaseFolder=configureFolderButton(folder,status,blob,payload,host);
+    assert.equal(folder.hidden,embedded);assert.equal(link.textContent,'Download file');
     const {event,promise}=link.click();await promise;
     assert.equal(event.prevented,false);assert.match(status.textContent,/Download requested/);assert.doesNotMatch(status.textContent,/File saved/);
     assert.equal(link.download,payload.name);
     assert.equal(await(await fetch(link.href)).text(),'File contents');
-    cleanup();
+    cleanup();releaseFolder();
   }
 });
-test('Canceled saving does not download unexpectedly or claim a saved file',async()=>{
-  const payload=createDownloadPayload(version,'resume','txt'),host=hostFor(payload),link=new Element(),status=new Element();
+test('Canceled folder selection leaves the direct download available',async()=>{
+  const payload=createDownloadPayload(version,'resume','txt'),host=hostFor(payload),link=new Element(),folder=new Element(),status=new Element(),blob=new Blob(['x']);
   host.showSaveFilePicker=()=>Promise.reject(new DOMException('Canceled','AbortError'));
-  const cleanup=configureSaveLink(link,status,new Blob(['x']),payload,host);
-  const {event,promise}=link.click();await promise;
-  assert.equal(event.prevented,true);assert.match(status.textContent,/canceled/);assert.equal(link.textContent,'Save file…');
-  assert.equal(link.attrs['aria-disabled'],undefined);cleanup();
+  const direct=configureSaveLink(link,status,blob,payload);
+  const cleanup=configureFolderButton(folder,status,blob,payload,host);
+  await folder.click().promise;
+  assert.match(status.textContent,/canceled/);assert.equal(link.textContent,'Download file');
+  assert.equal(folder.disabled,false);assert.equal(await(await fetch(link.href)).text(),'x');
+  direct();cleanup();
 });
-test('A failed file write aborts the stream and offers the download manager',async()=>{
-  const payload=createDownloadPayload(version,'resume','txt'),host=hostFor(payload),link=new Element(),status=new Element();let aborted=false;
+test('A failed folder write aborts the stream while the direct download remains usable',async()=>{
+  const payload=createDownloadPayload(version,'resume','txt'),host=hostFor(payload),link=new Element(),folder=new Element(),status=new Element(),blob=new Blob(['x']);
+  let aborted=false;
   host.showSaveFilePicker=async()=>({createWritable:async()=>({write:async()=>{throw new Error('Disk full');},abort:async()=>{aborted=true;}})});
-  const cleanup=configureSaveLink(link,status,new Blob(['x']),payload,host);
-  await link.click().promise;assert.equal(aborted,true);assert.doesNotMatch(status.textContent,/File saved/);assert.equal(link.textContent,'Download file');
-  const fallback=link.click();await fallback.promise;assert.equal(fallback.event.prevented,false);cleanup();
+  const direct=configureSaveLink(link,status,blob,payload);
+  const cleanup=configureFolderButton(folder,status,blob,payload,host);
+  await folder.click().promise;assert.equal(aborted,true);assert.doesNotMatch(status.textContent,/File saved/);
+  const fallback=link.click();await fallback.promise;assert.equal(fallback.event.prevented,false);
+  assert.match(status.textContent,/Download requested/);direct();cleanup();
 });
 test('The standalone page prepares the exact selected file and keeps it available after Back',async()=>{
   const payload=createDownloadPayload(version,'cover','txt'),host=hostFor(payload),elements=new Map();let onPageHide;
@@ -209,8 +216,73 @@ test('A bundle requires both documents and uses the ZIP type in the save picker'
     assert.deepEqual(options.types,[{description:'ZIP archive',accept:{'application/zip':['.zip']}}]);
     return {createWritable:async()=>({write:async()=>{},close:async()=>{}})};
   };
-  const cleanup=configureSaveLink(link,status,new Blob(['test'],{type:'application/zip'}),payload,host);
+  const cleanup=configureFolderButton(link,status,new Blob(['test'],{type:'application/zip'}),payload,host);
   await link.click().promise;
   cleanup();
   assert.match(status.textContent,/^File saved/);
+});
+
+test('A private download reaches its opened tab even when both tabs reject storage access',async()=>{
+  const origin='https://studio.example',payload=createDownloadPayload(version,'both','txt');
+  const parentHandlers=new Map(),childHandlers=new Map(),requests=[],responses=[];
+  const listeners=handlers=>({
+    addEventListener:(type,fn)=>handlers.set(type,fn),
+    removeEventListener:(type,fn)=>{if(handlers.get(type)===fn)handlers.delete(type);},
+  });
+  const blockedStorage=host=>Object.defineProperty(host,'sessionStorage',{
+    get(){throw new DOMException('Blocked storage','SecurityError');},
+  });
+  const child=blockedStorage({...listeners(childHandlers),location:{origin,hash:'',pathname:'/download.html',search:''}});
+  child.history={replaceState:()=>{child.location.hash='';}};
+  const opened={postMessage(data,target){
+    assert.equal(target,origin);responses.push(data);
+    queueMicrotask(()=>childHandlers.get('message')?.({data,origin,source:child.opener}));
+  }};
+  const parent=blockedStorage({
+    ...listeners(parentHandlers),location:{origin},crypto:globalThis.crypto,
+    open(url){child.location.hash=new URL(url).hash;return opened;},
+  });
+  child.opener={postMessage(data,target){
+    assert.equal(target,origin);requests.push(data);
+    queueMicrotask(()=>parentHandlers.get('message')?.({data,origin,source:opened}));
+  }};
+  const link=new Element(),status=new Element();
+  const release=configurePrivateHandoff(link,payload,status,parent);
+  try {
+    link.click();
+    assert.equal(child.location.hash.startsWith('#transfer='),true);
+    assert.match(status.textContent,/tab opened/);
+    const receive=receiveDownloadTransfer(child);
+    const request=requests[0];
+    assert.deepEqual(Object.keys(request).sort(),['token','type']);
+    parentHandlers.get('message')({origin,source:{},data:request});
+    parentHandlers.get('message')({origin:'https://elsewhere.example',source:opened,data:request});
+    parentHandlers.get('message')({origin,source:opened,data:{...request,token:'wrong'}});
+    assert.equal(responses.length,0);
+    assert.deepEqual(await receive,payload);
+    assert.equal(child.location.hash,'');assert.equal(responses.length,1);
+    parentHandlers.get('message')({origin,source:opened,data:request});
+    assert.equal(responses.length,1);
+  }finally{release();}
+  assert.equal(parentHandlers.size,0);assert.equal(childHandlers.size,0);
+});
+
+test('A blocked popup removes its temporary snapshot and keeps the direct download available',()=>{
+  const payload=createDownloadPayload(version,'cover','txt'),link=new Element(),status=new Element(),keys=new Map();
+  const host={crypto:globalThis.crypto,open:()=>null,sessionStorage:{
+    setItem:(k,v)=>keys.set(k,v),getItem:k=>keys.get(k),removeItem:k=>keys.delete(k),
+  }};
+  const release=configurePrivateHandoff(link,payload,status,host);
+  try {
+    link.click();
+    assert.match(status.textContent,/blocked the download tab.*Download file/);
+    assert.equal(keys.size,0);
+  }finally{release();}
+});
+
+test('A transferred file opens when the receiving tab cannot cache its snapshot',async()=>{
+  const payload=createDownloadPayload(version,'cover','txt'),host=hostFor(payload);
+  host.sessionStorage.setItem=()=>{throw new DOMException('Session is full','QuotaExceededError');};
+  assert.deepEqual(await receiveDownloadTransfer(host),payload);
+  assert.equal(host.location.hash,'');
 });

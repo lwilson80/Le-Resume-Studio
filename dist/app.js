@@ -3,7 +3,7 @@ import {PrivateVault,VAULT_KEY} from './privacy.js';
 import {createBlankMaster,roleHeaderFields} from './resume.js';
 import {tailorResume, auditEmploymentHistory, auditResume, resumeText, createCoverLetter,reviewApplication} from './engine.js';
 import {WRITING_PROFILE,polishResume,polishCoverLetter} from './writing.js';
-import {createDownloadPayload,createExportBlob,configureSaveLink,configureShareButton,configurePrivateHandoff,documentText,isEmbedded} from './downloads.js';
+import {createDownloadPayload,createExportBlob,configureSaveLink,configureFolderButton,configureShareButton,configurePrivateHandoff,documentText,isEmbedded} from './downloads.js';
 import {initializeDialogs,openDialog,closeDialog,notify,fieldError,clearFieldError,showFieldError,focusElement} from './accessibility.js';
 import {cloneData,trackViewport} from './browser.js';
 import {ATS_PLATFORMS,ATS_TEMPLATE_RULES,getATSProfile,reviewATS,reviewATSFile} from './ats.js';
@@ -405,17 +405,17 @@ async function exportSelected(format) {
     if(epoch!==workspaceEpoch)return;
     releaseDownload?.();
     const releaseSave=configureSaveLink($('save-file'),$('save-status'),blob,payload);
+    const releaseFolder=configureFolderButton($('save-folder'),$('save-status'),blob,payload);
     const releaseShare=configureShareButton($('save-share'),$('save-status'),blob,payload);
     const releaseHandoff=configurePrivateHandoff($('save-browser'),payload,$('save-status'));
-    releaseDownload=()=>{releaseSave();releaseShare();releaseHandoff();};
+    releaseDownload=()=>{releaseSave();releaseFolder();releaseShare();releaseHandoff();};
     const embedded=isEmbedded();
     $('save-file').className=embedded?'secondary-button':'dark-button';
     $('save-browser').className=embedded?'dark-button':'secondary-button';
-    $('save-file').textContent=embedded?'Download in this window':$('save-file').textContent;
     $('save-filename').textContent=payload.name;
     $('save-ats-note').textContent=reviewATSFile(payload,blob).note;
     $('save-heading').textContent=kind==='both'?'Save both documents':'Save your '+exportLabels[kind];
-    $('save-status').textContent=embedded?'Open the download page in a browser tab, then save your file. Your selected files will carry over.':'Your file is ready. Choose where to save it below.';
+    $('save-status').textContent=embedded?'Open the download page in a browser tab if this preview blocks downloads.':'Your file is ready. Choose Download file below.';
     openDialog(document,'save-dialog',button);
   } catch(error) {if(epoch===workspaceEpoch)toast(error.message||'The document could not be prepared. Please try again.');}
   finally {if(epoch===workspaceEpoch){pendingExportMarkup.delete(button);button.innerHTML=prior;button.disabled=!current;button.setAttribute('aria-busy','false');}}

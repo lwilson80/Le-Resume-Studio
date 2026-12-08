@@ -1,7 +1,7 @@
 import {resumeFormat} from './formatting.js';
 import {PrivateVault,VAULT_KEY} from './privacy.js';
 import {createBlankMaster,roleHeaderFields} from './resume.js';
-import {tailorResume, auditEmploymentHistory, auditResume, resumeText, createCoverLetter,reviewApplication} from './engine.js';
+import {tailorResume, auditEmploymentHistory, extractKeywords, resumeText, createCoverLetter,reviewApplication} from './engine.js';
 import {WRITING_PROFILE,polishResume,polishCoverLetter} from './writing.js';
 import {createDownloadPayload,createExportBlob,configureSaveLink,configureFolderButton,configureShareButton,configurePrivateHandoff,documentText,isEmbedded} from './downloads.js';
 import {initializeDialogs,openDialog,closeDialog,notify,fieldError,clearFieldError,showFieldError,focusElement} from './accessibility.js';
@@ -119,27 +119,33 @@ function renderCoverLetter() {
   $('cover-notice').textContent=`${letter.edited?'Your edited cover letter':'Tailored from the same job description and resume'} · Review before sending.`;
   $('cover-document').innerHTML=`<h2 class="resume-name">${escape(resume.name.toUpperCase())}</h2><div class="resume-contact">${contact}</div><div class="letter-meta"><p>${escape(letter.date)}</p>${letter.company?`<p>${escape(letter.company)}</p>`:''}${letter.subject?`<p class="letter-subject">${escape(letter.subject)}</p>`:''}</div><p class="letter-greeting">${escape(letter.salutation)}</p><div class="letter-body">${letter.paragraphs.map(p=>`<p>${escape(p)}</p>`).join('')}</div><p class="letter-signoff">${escape(letter.closing)}<br>${escape(letter.signature)}</p>`;
 }
-function keywordChip(k, cls = '') {return `<span class="keyword-chip ${cls}" title="${escape(k.jobTerms.join(', '))}"><span aria-hidden="true">${cls === 'gap' ? '!' : cls === 'missing' ? '○' : '✓'}</span>${escape(k.name)}</span>`;}
+const scoreLabel = score => score === 10 ? '10' : score.toFixed(1);
 function renderKeywords() {
   if (!current) {$('keywords-panel').innerHTML = '<p class="analysis-empty">Add a job description to see supported keywords and gaps.</p>'; return;}
-  const a=current.audit,c=current.coverAudit,gaps=a.keywords.filter(k=>!k.supported&&k.scored);
-  const card=(label,a)=>`<div class="keyword-score"><strong>${label}</strong><span class="score-value">${a.total?a.score.toFixed(1):'—'}<small>/ 10</small></span><p>${a.total?a.after+' of '+a.total+' detected phrases · '+a.coverage+'%':'No job keywords detected'}</p><span class="target-status ${a.targetMet?'met':''}">${a.total?(a.targetMet?'10/10 target met':'Below the 10/10 target'):'Add specific requirements to the posting'}</span></div>`;
-  const evidence = a.keywords.filter(k => k.supported).map(k => {
-    const best = k.evidence[0];
-    return `<div class="evidence-item"><strong>${escape(k.name)}</strong><small>${best ? escape(best.employer + ' · ' + best.role) : 'Supported in your master resume’s summary, competencies, skills, education, or job titles'}</small>${best ? `<p>${escape(best.text)}</p>` : ''}</div>`;
-  }).join('');
-  const rows=a.keywords.map(k=>{
-    const cover=c.keywords.find(x=>x.name===k.name);
-    const status=x=>`${x?.supported&&x.included?'✓ Included':x?.included?'Check claim':'Missing'}${x?.missingTerms?.length?`<small>${escape(x.missingTerms.join(', '))}</small>`:''}`;
-    return `<tr><th scope="row">${escape(k.name)}<small>Job phrases: ${escape(k.jobTerms.join(', '))}</small>${!k.scored?'<small>Additional keyword; excluded from job match score</small>':''}</th><td>${status(k)}</td><td>${status(cover)}</td><td>${k.supported?'Supported':'Needs evidence'}</td></tr>`;
-  }).join('');
-  const targetNote=!a.total?'The score requires specific job keywords.':a.targetMet&&c.targetMet?'Both documents include 100% of the detected job phrases, backed by your master resume.':!a.targetPossible?`Your current master resume supports at most ${a.possibleCoverage}% of the detected phrases. ${a.evidenceNeeded} job phrase${a.evidenceNeeded===1?' needs':'s need'} accurate source evidence before a 10/10 match is possible.`:'Review the missing phrases below. A manually edited document may need supported wording restored.';
-  $('keywords-panel').innerHTML=`<div class="keyword-scores">${card('Resume',a)}${card('Cover letter',c)}</div><p class="target-note">${targetNote}</p><p class="analysis-note">10/10 means every unique job phrase detected by the app appears in the document and is supported by your master resume. Matches ignore case and punctuation. Negated experience and learning goals do not establish a qualification. Employers, dates and job titles are preserved; unsupported requirements are shown as gaps. Cover letter scores use its body. The app uses a keyword catalog and stated-skill detection; add any relevant phrases it missed. Additional terms absent from the posting do not affect the score. Employers may use other criteria, screening questions, and scoring rules.</p><div class="keyword-table-wrap" tabindex="0" role="region" aria-label="Scrollable keyword comparison"><table class="keyword-table"><caption>Keyword matches and source evidence</caption><thead><tr><th scope="col">Keyword</th><th scope="col">Resume</th><th scope="col">Cover letter</th><th scope="col">Source</th></tr></thead><tbody>${rows}</tbody></table></div><h3 class="analysis-heading">Needs your confirmation <span>${gaps.length} keyword groups</span></h3><div class="keyword-list">${gaps.map(k=>keywordChip(k,'gap')).join('')||'<p class="analysis-note">No unsupported job terms detected. Review the full posting for other requirements.</p>'}</div>${gaps.length?'<p class="gap-note">If you have these qualifications, add accurate evidence to your master resume and tailor again. Unsupported experience is never added just to raise a score.</p>':''}<h3 class="analysis-heading">Where the evidence comes from</h3>${evidence||'<p class="analysis-note">Source evidence will appear here for matched terms.</p>'}`;
+  const a = current.audit, c = current.coverAudit;
+  const gaps = a.phrases.filter(p => !p.supported);
+  const card = (label, audit) => `<div class="keyword-score"><strong>${label}</strong><span class="score-value">${audit.total ? scoreLabel(audit.score) : '—'}<small>/ 10</small></span><p>${audit.total ? audit.after + ' of ' + audit.total + ' detected phrases with evidence' : 'No job keywords detected'}</p><span class="target-status ${audit.targetMet ? 'met' : ''}">${audit.total ? (audit.targetMet ? '10/10 target met' : 'Below the 10/10 target') : 'Add specific skills and duties'}</span></div>`;
+  const status = phrase => phrase?.included ? (phrase.supported ? 'Included' : 'Review wording') : 'Missing';
+  const rows = a.keywords.flatMap((k, groupIndex) => k.terms.map((p, termIndex) => {
+    const source = current.keywords[groupIndex].termEvidence[termIndex].source;
+    const cover = c.keywords[groupIndex].terms[termIndex];
+    const location = source?.employer ? [source.role, source.employer].filter(Boolean).join(' · ') : source?.section;
+    return `<tr><th scope="row">${escape(p.term)}${k.scored ? '' : '<small>Additional term outside the posting</small>'}</th><td>${status(p)}</td><td>${status(cover)}</td><td>${source ? `<strong>${escape(location)}</strong><small>${escape(source.text)}</small>` : 'Needs source evidence'}</td></tr>`;
+  })).join('');
+  const targetNote = !a.total ? 'Include specific skills and duties to calculate a match.'
+    : a.targetMet ? 'Your resume includes every detected job phrase with evidence from your master resume.'
+    : gaps.length ? `Your resume includes ${a.after} of ${a.supported} supported job phrases. ${gaps.length} of ${a.total} detected phrases ${gaps.length === 1 ? 'needs' : 'need'} source evidence to reach 10/10.`
+      : `Your resume includes ${a.after} of ${a.supported} supported job phrases. Review the missing wording below.`;
+  $('keywords-panel').innerHTML = `<div class="keyword-scores">${card('Resume', a)}${card('Cover letter', c)}</div>
+    <p class="target-note">${targetNote}</p>
+    ${gaps.length ? `<h3 class="analysis-heading">Job phrases that need evidence</h3><ul class="keyword-list" role="list">${gaps.map(p => `<li class="keyword-chip gap">${escape(p.term)}</li>`).join('')}</ul><p class="gap-note">If you have these qualifications, add the details to your master resume, upload the updated file, and tailor again.</p>` : ''}
+    <div class="keyword-table-wrap" tabindex="0" role="region" aria-label="Scrollable keyword comparison"><table class="keyword-table"><caption>Job phrases and where your resume supports them</caption><thead><tr><th scope="col">Job phrase</th><th scope="col">Resume</th><th scope="col">Cover letter</th><th scope="col">Master resume evidence</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="analysis-note">Each score covers unique job phrases detected by the app. Review the full posting for experience levels, years, and other hiring criteria. Employers apply their own screening rules.</p>`;
 }
 function renderATS() {
   const {profile,checks,issues,readiness}=reviewATS(current,$('ats-platform').value);
   const readinessLabel=readiness===null?'Add specific job keywords to calculate overall readiness.'
-    :'Overall resume readiness: '+readiness.toFixed(1)+' / 10.';
+    :'Overall resume readiness: '+scoreLabel(readiness)+'/10';
   $('ats-panel').innerHTML=`<div class="writing-perspective"><span class="eyebrow">ATS FORMAT REVIEW</span><h3>${escape(profile.name)}</h3><p>${escape(profile.note)}</p></div>${current?`<h3 class="analysis-heading">${readinessLabel}</h3><p class="analysis-note">Up to 6 points come from supported job keywords. The other 4 come from five checks covering name, contact details, employment history, education, and completed wording.</p><h3 class="analysis-heading">Resume content checks</h3><p class="analysis-note">${issues?`${issues} check${issues===1?' needs':'s need'} review.`:'All listed content checks are ready.'} Employers use their own screening criteria.</p><ul class="ats-checks">${checks.map(c=>`<li><strong>${c.ok?'✓ Ready':'! Needs review'}</strong><span>${escape(c.label)}<small>${escape(c.detail)}</small></span></li>`).join('')}</ul>`:'<p class="analysis-empty">Tailor your documents to check their content.</p>'}<h3 class="analysis-heading">Export format</h3><ul class="writing-standards">${ATS_TEMPLATE_RULES.map(r=>`<li>${escape(r)}</li>`).join('')}</ul><p class="analysis-note">Choose Word or a text-based PDF when the application accepts it. Plain text is also available for copying into forms. File size and format checks appear when you prepare a download.</p>${profile.sources.length?`<h3 class="analysis-heading">Platform guidance</h3><ul class="ats-sources">${profile.sources.map(([label,url])=>`<li><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(label)}<span class="sr-only"> (opens in a new tab)</span></a></li>`).join('')}</ul>`:''}<p class="gap-note">The app is not connected to these 46 systems and cannot guarantee acceptance, ranking, or an interview. Most platforms use the shared format guidance above; specific guidance is shown where verified. Review the fields filled after upload and answer screening questions accurately.</p>`;
   return readiness;
 }
@@ -168,11 +174,13 @@ function refreshView() {
   $('match-strip').hidden = !current;
   $('keyword-count').textContent = current ? current.audit.total : '';
   $('preview-notice').textContent = current ? [current.title || 'Tailored resume', current.company, `${auditEmploymentHistory(current.resume,current.master).retained} of ${current.master.roles.length} source jobs retained`, 'Review against your uploaded file before applying.'].filter(Boolean).join(' · ') : 'Add a job description to create your resume and cover letter.';
-  $('match-readiness').textContent=readiness===null?'':'Overall resume readiness: '+readiness.toFixed(1)+'/10';
+  $('match-readiness').textContent=readiness===null?'':'Overall resume readiness: '+scoreLabel(readiness)+'/10';
   if (current) {
     const a=current.audit,c=current.coverAudit;
-    $('match-title').textContent = a.total?`Resume ${a.score.toFixed(1)}/10 · Cover letter ${c.score.toFixed(1)}/10 keyword match`:'No job keywords detected';
-    $('match-subtitle').textContent = a.targetMet&&c.targetMet?'Your 10/10 target is met in both documents.':a.evidenceNeeded?`${a.evidenceNeeded} job phrase${a.evidenceNeeded===1?' needs':'s need'} source evidence to reach 10/10.`:'100% target · Review the missing keywords and writing checks.';
+    $('match-title').textContent = a.total ? `Keyword match · Resume ${scoreLabel(a.score)}/10 · Cover letter ${scoreLabel(c.score)}/10` : 'No job keywords detected';
+    $('match-subtitle').textContent = a.targetMet ? 'Every detected job phrase in the resume has source evidence.'
+      : a.evidenceNeeded ? `${a.after} of ${a.supported} supported phrases used. ${a.evidenceNeeded} job phrase${a.evidenceNeeded === 1 ? ' needs' : 's need'} source evidence.`
+        : a.total ? 'Review the supported phrases that are missing.' : 'Add specific skills and duties to the job description.';
   } else {$('match-title').textContent='';$('match-subtitle').textContent='';}
   for (const id of ['edit-output', 'export-document', 'copy-resume', 'download-pdf', 'download-docx', 'download-txt']) $(id).disabled = !current;
   setTab(activeTab); updateHistoryCount();
@@ -321,7 +329,7 @@ $('output-form').addEventListener('submit', event => {
     const oldText = resumeText(current.resume), newText = resumeText(updated);
     if (oldText !== newText) {
       current.changes.push({section:'Your manual edits',description:'You edited this version. Confirm that every added claim is accurate.',before:oldText,after:newText});
-      current.resume = updated; current.audit = auditResume(updated,current.keywords,current.master); current.edited = true;
+      current.resume = updated; current.edited = true;
       if (!current.coverLetter?.edited) current.coverLetter=createCoverLetter(current);
       current.englishCorrections=[...(current.englishCorrections||[]),...polished.corrections];reviewApplication(current);
       saveVersion(current);
@@ -352,10 +360,11 @@ $('history-list').addEventListener('click', event => {
   const button = event.target.closest('[data-open-version]'); if (!button) return;
   const saved = history[Number(button.dataset.openVersion)]; if (!saved) return;
   current = clone(saved);
-  if(!current.coverLetter){ensureCoverLetter(current);saveVersion(current);}
+  current.keywords = extractKeywords(current.jd || '', current.master, current.extra || '');
+  if(!current.coverLetter){ensureCoverLetter(current);reviewApplication(current);saveVersion(current);}
   $('job-description').value = current.jd; $('job-title').value = current.title; $('company').value = current.company; $('length').value = current.length || 'balanced'; $('extra-keywords').value = current.extra || '';
   $('ats-platform').value=getATSProfile(current.ats).id;
-  reviewApplication(current,{reextract:true}); updateCount(); activeTab = 'resume'; refreshView(); closeDialog(document,'history-dialog',{returnTo:$('output-heading')}); toast('Saved version opened.');
+  updateCount(); activeTab = 'resume'; refreshView(); closeDialog(document,'history-dialog',{returnTo:$('output-heading')}); toast('Saved version opened.');
 });
 function removeStoredVersions() {
   if(privateVault.exists())return storeValue(HISTORY_KEY,[]);

@@ -91,7 +91,7 @@ export const MASTER_RESUME = {
         "Managed the financial lifecycle of client engagements, including work in process, billing recommendations, invoice preparation, accounts receivable, and financial adjustments, while maintaining compliance with client agreements and firm policies.",
         "Advised partners and engagement leaders on profitability, realization, utilization, billing trends, and revenue recognition by analyzing engagement economics and recommending practical actions.",
         "Produced recurring reports on budgets, forecasts, aging work in process, accounts receivable, and billing metrics to identify financial risk and improve management decisions.",
-        "Resolved complex billing issues, improved workflows and financial controls, supported month-end close, maintained documentation prepared for audit, and trained domestic and international staff on finance and billing processes."
+        "Resolved complex billing issues, improved workflows and internal financial controls, supported month-end close, maintained documentation prepared for audit, and trained domestic and international staff on finance and billing processes."
       ]
     },
     {

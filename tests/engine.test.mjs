@@ -111,3 +111,87 @@ test('Role titles and employer instructions in pasted text do not overwrite care
 });
 
 export {descriptions};
+
+test('Excel alone never becomes advanced Excel, and explicit advanced evidence reaches 10/10', () => {
+  const master = structuredClone(source);
+  master.skills = [{group: 'Tools', items: ['Excel']}];
+  master.roles = [{employer: 'Example Company', title: 'Analyst', dates: '2022 to 2025', bullets: ['Prepared weekly reports in Excel.']}];
+  master.summary = 'Analyst with Excel and reporting experience.';
+  master.competencies = ['Excel', 'Reporting'];
+  const jd = 'This position requires advanced Excel and reporting experience. The person hired will prepare weekly reports for several departments.';
+  const basic = tailorResume(master, jd);
+  assert.ok(basic.audit.score < 10);
+  assert.ok(basic.audit.phrases.some(p => p.term === 'Excel' && p.supported && p.included));
+  assert.ok(basic.audit.phrases.some(p => p.term === 'advanced Excel' && !p.supported && !p.included));
+  assert.doesNotMatch(resumeText(basic.resume), /advanced/i);
+  assert.doesNotMatch(basic.coverLetter.paragraphs.join(' '), /advanced/i);
+
+  master.roles[0].bullets.push('Built advanced Microsoft Excel models and wrote weekly reports.');
+  const proven = tailorResume(master, jd);
+  assert.equal(proven.audit.score, 10);
+  assert.equal(proven.audit.targetMet, true);
+  assert.ok(proven.keywords.flatMap(k => k.termEvidence).find(t => t.term === 'advanced Excel').source.text.includes('advanced Microsoft Excel'));
+  assert.deepEqual(proven.resume.roles.map(r => [r.title, r.employer, r.dates]), master.roles.map(r => [r.title, r.employer, r.dates]));
+});
+
+test('Focused tailoring restores a lower-ranked accomplishment that supplies the missing phrase', () => {
+  const master = structuredClone(source);
+  master.roles = [{employer: 'Example Company', title: 'Analyst', dates: '2022 to 2025', bullets: [
+    'Prepared SQL reports for weekly reporting.',
+    'Maintained SQL dashboards and automated reporting.',
+    'Reviewed SQL reports and documented reporting errors.',
+    'Validated SQL reports and reconciled reporting data.',
+    'Authored accessibility test plans for two releases.'
+  ]}];
+  master.summary = 'Analyst with SQL reporting experience.';
+  master.competencies = ['Reporting', 'SQL'];
+  master.skills = [];
+  const jd = 'Our analyst will prepare SQL reports and use SQL for reporting, maintain reporting records, and show evidence they authored accessibility test plans.';
+  const result = tailorResume(master, jd, {extra: 'authored accessibility test plans'});
+  assert.ok(result.resume.roles[0].bullets.includes('Authored accessibility test plans for two releases.'));
+  assert.ok(result.changes.some(c => c.description.includes('Retained this accomplishment')));
+  assert.equal(result.audit.score, 10);
+});
+
+test('Posting and contact metadata, split words, and negative edits do not qualify as experience', () => {
+  const master = structuredClone(source);
+  master.summary = 'Analyst with Python programming experience.';
+  master.competencies = ['Product', 'Management'];
+  master.skills = [];
+  master.roles = [{employer: 'Salesforce', title: 'Analyst', dates: '2021 to 2026', bullets: ['Prepared release notes.']}];
+  const jd = 'This role requires experience with Salesforce, product management and Python. Help the team develop and release internal applications for several departments.';
+  const result = tailorResume(master, jd, {title: 'Python Analyst', company: 'Salesforce'});
+  for (const term of ['Salesforce', 'product management']) {
+    assert.ok(result.audit.phrases.some(p => p.term === term && !p.supported && !p.included));
+    assert.ok(result.coverAudit.phrases.some(p => p.term === term && !p.supported && !p.included));
+  }
+  result.resume.summary = 'Currently learning Python.';
+  result.resume.competencies = [];
+  result.resume.skills = [];
+  result.resume.roles[0].bullets = ["Prepared release notes without using Python."];
+  const audit = auditResume(result.resume, result.keywords, master);
+  assert.ok(audit.phrases.some(p => p.term === 'Python' && p.supported && !p.included));
+});
+
+test('A completed accomplishment keeps its matching action phrase without duplicating the bullet', () => {
+  const master = structuredClone(source);
+  master.summary = 'Analyst with SQL and reporting experience.';
+  master.skills = [];
+  master.roles = [{employer: 'Example Company', title: 'Analyst', dates: '2022 to Present', bullets: ['Authored accessibility test plans for two releases.']}];
+  const jd = 'This role uses SQL to produce reports and requires someone who has authored accessibility test plans for several planned releases.';
+  const result = tailorResume(master, jd, {extra: 'authored accessibility test plans'});
+  assert.equal(result.audit.score, 10);
+  assert.deepEqual(result.resume.roles[0].bullets, master.roles[0].bullets);
+});
+
+test('Working with a certified colleague and studying for an exam do not supply a credential', () => {
+  const master = structuredClone(source);
+  master.roles[0].bullets.push('Reviewed documents prepared by a Certified Public Accountant.');
+  master.education.push({school: 'Example Institute', qualification: 'PMP exam preparation', dates: 'In progress'});
+  const jd = 'This position requires a CPA or PMP credential and supports reporting, analysis, and administrative reviews. Prepare status reports and maintain controls.';
+  const result = tailorResume(master, jd);
+  assert.ok(result.audit.phrases.some(p => p.term === 'CPA' && !p.supported));
+  assert.ok(result.audit.phrases.some(p => p.term === 'PMP' && !p.supported));
+  assert.equal(result.audit.targetMet, false);
+  assert.doesNotMatch(result.coverLetter.paragraphs.join(' '), /qualifications include (?:CPA|PMP)/i);
+});

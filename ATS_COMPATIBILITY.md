@@ -6,9 +6,11 @@ The selector applies a shared conservative export format; it is not an integrati
 
 ## Keyword target
 
-The resume and cover letter independently target 100% (10/10) of unique detected job phrases. Multiple employer alternatives within one catalog concept are each required; duplicate normalized phrases count once. Matches normalize case and punctuation. A phrase contributes to the score only if it appears and is supported by the master resume. Unsupported terms remain in the denominator even if manually inserted. Cover scoring uses the letter body, not its contact block or subject. Additional terms absent from the job description do not affect the denominator.
+Each document earns 10/10 when every unique detected job phrase appears and the master resume supports it. The app normalizes case and punctuation, scores each phrase separately, and counts duplicates once. Unsupported phrases stay in the denominator, including after manual edits. Terms outside the posting are unscored.
 
-Detection uses the existing keyword catalog and explicitly stated skill/tool detection, not all words or all semantic requirements in a posting. Visitors can supply missed phrases. The UI discloses this scope, shows missing phrases and source evidence, and cannot mark a partial match as 10/10 through rounding. Full keyword coverage does not establish ATS acceptance or suitability for a role.
+The scoring engine looks for evidence within individual resume fields or accomplishments. A selected wording list recognizes specific equivalents, such as SQL and Structured Query Language. A general skill does not establish a more specific qualification such as advanced Excel. Recognized negations, learning goals, and credential-related work or study do not by themselves qualify. Cover scores use the claims in the body and skip job and employer introductions.
+
+The Keywords panel shows the supporting passage and the missing phrases. Focused tailoring restores source accomplishments when needed for supported wording. The score covers catalog terms and identified skills and tools. Review the full posting for years of experience, degree status, and other hiring criteria.
 
 ## Document format
 
@@ -32,7 +34,7 @@ Primary sources checked October 11, 2026:
 - https://doc.workday.com/hiredscore/en-us/workday-hiredscore/recruiter-productivity-/concept--candidate-profiles.html
 - https://help.sap.com/docs/successfactors-recruiting/setting-up-and-maintaining-sap-successfactors-recruiting/candidate-profile-in-sap-successfactors
 
-## Validation
+## October 11, 2026 validation
 
 `npm test`: 93 passing automated checks, including the complete platform list, exact multi-phrase coverage, unsupported claims, file-format/size warnings, preferences, saved-version reopening, reset/deletion, transfers, exports, keyboard tabs, and label/ARIA checks.
 
@@ -45,3 +47,7 @@ All 16 final rendered pages were visually inspected. Resumes used three pages fo
 Overall readiness allocates six points to source-supported job-phrase coverage. Name, contact details, employment history, education, and completed wording each contribute 0.8 points. A 10/10 requires complete coverage and all five content checks. With no detected phrases, readiness stays blank. Employers apply their own review criteria.
 
 Both documents produces a ZIP containing separate files. Extract the individual resume and cover letter before uploading and follow the employer’s file requirements. The size of a ZIP archive does not determine whether the resume meets a platform’s per-file limit.
+
+## December 8, 2026 validation
+
+Version 26 passed 154 automated tests. The export regression generated Word and PDF files from two fictional applications with complete phrase coverage. In Chromium, advanced SQL without advanced evidence earned 7.5/10. A posting with fully supported advanced Excel and reporting phrases earned 10/10 for both documents and the resume readiness check. The browser downloaded a ZIP containing the two Word files.
